@@ -2290,6 +2290,11 @@
       if (document.activeElement !== timelineSlider) {
         timelineSlider.value = t;
       }
+
+      // If recording via Native 1080x1920 Canvas Engine (Mobile & Cross-Browser), paint frame directly!
+      if (isCanvasRecording && exportCanvasCtx) {
+        renderFrameToCanvas(exportCanvasCtx, t, lines, states, activeIndex, isOutro, cursorColor, visibleTermLines);
+      }
     }
 
     /* =========================================================================
@@ -2469,34 +2474,560 @@
     });
 
     /* =========================================================================
-       9. VIDEO RECORDING / EXPORT (HD 9:16 up to 120 FPS + Audio Mixing)
+       9. VIDEO RECORDING / EXPORT (Desktop Tab Crop + Mobile Native 1080x1920 Canvas)
        ========================================================================= */
     let mediaRecorder = null;
     let recordedChunks = [];
     let activeCaptureStream = null;
     let wasPresentBeforeRec = false;
+    let isCanvasRecording = false;
+    let exportCanvas = null;
+    let exportCanvasCtx = null;
+    let termSlideProgress = 0;
 
-    function pickBestVideoMimeType() {
+    function pickBestVideoFormat() {
       const candidates = [
-        "video/webm;codecs=vp9,opus",
-        "video/webm;codecs=av01,opus",
-        "video/webm;codecs=h264,opus",
-        "video/webm;codecs=vp8,opus",
-        "video/webm"
+        { mimeType: "video/webm;codecs=vp9,opus", ext: "webm" },
+        { mimeType: "video/webm;codecs=av01,opus", ext: "webm" },
+        { mimeType: "video/webm;codecs=h264,opus", ext: "webm" },
+        { mimeType: "video/webm;codecs=vp8,opus", ext: "webm" },
+        { mimeType: "video/webm", ext: "webm" },
+        { mimeType: "video/mp4;codecs=avc1.42E01E,mp4a.40.2", ext: "mp4" },
+        { mimeType: "video/mp4", ext: "mp4" }
       ];
-      return candidates.find(type => MediaRecorder.isTypeSupported(type)) || "video/webm";
+      if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+        return { mimeType: "", ext: "webm" };
+      }
+      return candidates.find(c => MediaRecorder.isTypeSupported(c.mimeType)) || { mimeType: "", ext: "webm" };
     }
 
-    async function startRecording() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        alert("Browser tidak mendukung perekaman tab (gunakan Chrome/Edge terbaru atau OBS dengan mode Clean).");
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    /**
+     * Native 1080x1920 HD Canvas Renderer for Mobile Browsers (Chrome Android, Safari iOS, etc.)
+     * Faithfully reproduces VS Code chrome, neon bloom, glossy reflection, multi-angle 3D camera,
+     * DoF blur, red squiggly errors, IntelliSense popup, and Outro Terminal panel.
+     */
+    function renderFrameToCanvas(ctx, t, lines, states, activeIndex, isOutro, cursorColor, visibleTermLines) {
+      const W = 1080, H = 1920;
+      const glowMul = parseFloat(glowSlider.value) || 1;
+
+      // 1. Pitch-black obsidian base + dynamic neon ambient aura
+      ctx.save();
+      ctx.filter = "none";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#08080a";
+      ctx.fillRect(0, 0, W, H);
+
+      const auraX = Math.max(180, Math.min(900, cachedCursorX));
+      const auraY = Math.max(380, Math.min(1300, cachedCursorY + 260));
+      const auraGrad = ctx.createRadialGradient(auraX, auraY, 20, auraX, auraY, 620);
+      auraGrad.addColorStop(0, cursorColor + "2b");
+      auraGrad.addColorStop(1, "rgba(8,8,10,0)");
+      ctx.fillStyle = auraGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2. Editor World with Multi-Angle 3D Camera Transform (skew + rotate + scale pivoted on cursor)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 224, W, H - 224);
+      ctx.clip();
+
+      const viewCenterX = 540;
+      const viewCenterY = isOutro ? 680 : 860;
+      const radZ = (camera.rz * Math.PI) / 180;
+      const skewX = Math.sin((camera.ry * Math.PI) / 180) * 0.16;
+      const skewY = Math.sin((camera.rx * Math.PI) / 180) * 0.09;
+      const scaleX = camera.scale * Math.cos((camera.ry * Math.PI) / 180);
+      const scaleY = camera.scale * Math.cos((camera.rx * Math.PI) / 180);
+
+      ctx.translate(viewCenterX, viewCenterY);
+      ctx.rotate(radZ);
+      ctx.transform(scaleX, skewY * camera.scale, skewX * camera.scale, scaleY, 0, 0);
+      ctx.translate(-camera.x, -camera.y);
+
+      const lineHeight = 78;
+      const startX = 112;
+      const startY = 152;
+      const fontSpec = `500 36px "JetBrains Mono", "Fira Code", monospace`;
+      const boldFontSpec = `700 36px "JetBrains Mono", "Fira Code", monospace`;
+
+      let activeCursorCanvasX = startX;
+      let activeCursorCanvasY = startY;
+
+      lines.forEach((line, idx) => {
+        const st = states[idx];
+        if (!st.started) return;
+
+        const isActive = idx === activeIndex && !isOutro;
+        const distFromActive = activeIndex >= 0 ? activeIndex - idx : 0;
+        const y = startY + idx * lineHeight;
+
+        let blurPx = 0;
+        let alpha = 1;
+        if (!isOutro && distFromActive > 0) {
+          blurPx = Math.min(4.5, distFromActive * 1.1);
+          alpha = Math.max(0.24, 1 - distFromActive * 0.22);
+        } else if (isOutro) {
+          alpha = 0.94;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (blurPx > 0.2) ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+
+        // Active line horizontal glow strip
+        if (isActive) {
+          const barGrad = ctx.createLinearGradient(20, y - 42, 1020, y - 42);
+          barGrad.addColorStop(0, "rgba(255,255,255,0.035)");
+          barGrad.addColorStop(0.45, cursorColor + "18");
+          barGrad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(20, y - 42, 1100, 60);
+          ctx.fillStyle = cursorColor;
+          ctx.shadowColor = cursorColor;
+          ctx.shadowBlur = 16 * glowMul;
+          ctx.fillRect(20, y - 42, 4, 60);
+          ctx.shadowBlur = 0;
+        }
+
+        // Line number gutter
+        ctx.font = `500 26px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isActive ? "#94a3b8" : "#2f3547";
+        ctx.textAlign = "right";
+        ctx.fillText(String(idx + 1), startX - 28, y);
+        ctx.textAlign = "left";
+
+        // Draw syntax tokens
+        let drawX = startX;
+        let remaining = st.visibleText.length;
+        let errorMsgToDraw = null;
+
+        const drawTokensPass = (isReflection) => {
+          let x = startX;
+          let rem = st.visibleText.length;
+          for (const tok of line.tokens) {
+            if (rem <= 0) break;
+            const take = Math.min(rem, tok.v.length);
+            const slice = st.visibleText.slice(st.visibleText.length - rem, st.visibleText.length - rem + take);
+            const tokColor = TOKEN_COLORS[tok.t] || TOKEN_COLORS.plain;
+            const isBold = tok.t === "keyword" || tok.t === "function" || tok.t === "emotion";
+
+            ctx.font = isBold ? boldFontSpec : fontSpec;
+            ctx.fillStyle = tokColor;
+            ctx.shadowColor = tokColor;
+            ctx.shadowBlur = (isActive ? 22 : 6) * glowMul;
+            ctx.fillText(slice, x, isReflection ? 0 : y);
+
+            const w = ctx.measureText(slice).width;
+
+            // Red squiggly underline on completed error tokens
+            if (!isReflection && tok.error && take === tok.v.length) {
+              ctx.save();
+              ctx.shadowBlur = 8;
+              ctx.shadowColor = "#ff2e63";
+              ctx.strokeStyle = "#ff2e63";
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              for (let wx = 0; wx < w; wx += 7) {
+                const wy = y + 9 + (Math.floor(wx / 7) % 2 === 0 ? -2.5 : 2.5);
+                if (wx === 0) ctx.moveTo(x + wx, wy);
+                else ctx.lineTo(x + wx, wy);
+              }
+              ctx.stroke();
+              ctx.restore();
+              errorMsgToDraw = tok.error;
+            }
+
+            x += w;
+            rem -= take;
+          }
+          if (st.isTypoChar && rem > 0) {
+            const extra = st.visibleText.slice(st.visibleText.length - rem);
+            ctx.font = boldFontSpec;
+            ctx.fillStyle = TOKEN_COLORS.emotion;
+            ctx.shadowColor = TOKEN_COLORS.emotion;
+            ctx.shadowBlur = 22 * glowMul;
+            ctx.fillText(extra, x, isReflection ? 0 : y);
+            x += ctx.measureText(extra).width;
+          }
+          return x;
+        };
+
+        drawX = drawTokensPass(false);
+
+        // Dynamic neon vertical cursor + Glossy vertical reflection on active line
+        if (isActive) {
+          activeCursorCanvasX = drawX + 3;
+          activeCursorCanvasY = y;
+
+          // Glossy mirror reflection right below the active line
+          if (st.visibleText.length > 0) {
+            ctx.save();
+            ctx.translate(0, y + 18);
+            ctx.scale(1, -0.82);
+            ctx.globalAlpha = 0.24;
+            ctx.filter = "blur(2.8px)";
+            drawTokensPass(true);
+            ctx.fillStyle = "#ffffff";
+            ctx.shadowColor = cursorColor;
+            ctx.shadowBlur = 24 * glowMul;
+            ctx.fillRect(drawX + 3, -36, 4, 44);
+            ctx.restore();
+          }
+
+          // Active cursor bar
+          ctx.save();
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = cursorColor;
+          ctx.shadowBlur = 26 * glowMul;
+          drawRoundRect(ctx, drawX + 3, y - 36, 4, 44, 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Inline error pill label
+        if (errorMsgToDraw) {
+          ctx.save();
+          ctx.shadowBlur = 0;
+          ctx.font = `500 19px "JetBrains Mono", monospace`;
+          const pillText = `✖ ${errorMsgToDraw}`;
+          const tw = ctx.measureText(pillText).width;
+          const px = drawX + 24;
+          const py = y - 28;
+          ctx.fillStyle = "rgba(255, 46, 99, 0.18)";
+          ctx.strokeStyle = "rgba(255, 46, 99, 0.6)";
+          ctx.lineWidth = 1.5;
+          drawRoundRect(ctx, px, py, tw + 26, 36, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ff6b8b";
+          ctx.fillText(pillText, px + 13, y - 4);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      });
+
+      // IntelliSense popup on canvas
+      const activeSt = activeIndex >= 0 ? states[activeIndex] : null;
+      if (activeSt && activeSt.intellisense && !isOutro) {
+        const items = activeSt.intellisense.items || [];
+        const popW = 480;
+        const popH = items.length * 52 + 18;
+        const popX = Math.max(96, activeCursorCanvasX - 18);
+        const popY = activeCursorCanvasY + 24;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 16, 24, 0.95)";
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.4)";
+        ctx.lineWidth = 1.5;
+        ctx.shadowColor = "rgba(0,0,0,0.85)";
+        ctx.shadowBlur = 30;
+        drawRoundRect(ctx, popX, popY, popW, popH, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        items.forEach((item, i) => {
+          const iy = popY + 10 + i * 52;
+          if (i === 0) {
+            ctx.fillStyle = activeSt.intellisense.accepting ? "rgba(56,189,248,0.36)" : "rgba(56,189,248,0.18)";
+            drawRoundRect(ctx, popX + 8, iy, popW - 16, 46, 8);
+            ctx.fill();
+          }
+          ctx.fillStyle = "rgba(217, 70, 239, 0.24)";
+          drawRoundRect(ctx, popX + 20, iy + 10, 28, 26, 6);
+          ctx.fill();
+          ctx.font = `700 14px "JetBrains Mono", monospace`;
+          ctx.fillStyle = "#e879f9";
+          ctx.fillText(item.kind || "fn", popX + 26, iy + 28);
+
+          ctx.font = `600 22px "JetBrains Mono", monospace`;
+          ctx.fillStyle = i === 0 ? "#ffffff" : "#cbd5e1";
+          ctx.fillText(item.label || "", popX + 60, iy + 30);
+
+          ctx.font = `500 19px "JetBrains Mono", monospace`;
+          ctx.fillStyle = item.danger ? "#fb7185" : (i === 0 ? "#38bdf8" : "#7c859c");
+          ctx.textAlign = "right";
+          ctx.fillText(item.detail || "", popX + popW - 22, iy + 30);
+          ctx.textAlign = "left";
+        });
+        ctx.restore();
+      }
+
+      ctx.restore(); // end editor world clip + camera
+
+      // 3. Minimalist VS Code Chrome UI (top 224px)
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 10, 14, 0.96)";
+      ctx.fillRect(0, 0, W, 224);
+
+      // Window dots
+      const dots = ["#ff5f56", "#ffbd2e", "#27c93f"];
+      dots.forEach((col, i) => {
+        ctx.fillStyle = col;
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(40 + i * 28, 48, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.shadowBlur = 0;
+
+      // Workspace title & clock
+      ctx.font = `500 20px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "center";
+      ctx.fillText(config.meta.workspace || "midnight-lyrics — VS Code", W / 2, 55);
+      ctx.textAlign = "right";
+      ctx.fillText(formatTime(t), W - 34, 55);
+      ctx.fillStyle = cursorColor;
+      ctx.shadowColor = cursorColor;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(W - 146, 48, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.textAlign = "left";
+
+      // Tabs bar
+      ctx.fillStyle = "#0d0d12";
+      ctx.fillRect(0, 82, W, 74);
+      ctx.fillStyle = "#08080a";
+      ctx.fillRect(16, 82, 260, 74);
+      const tabGrad = ctx.createLinearGradient(16, 82, 276, 82);
+      tabGrad.addColorStop(0, "#d946ef");
+      tabGrad.addColorStop(1, "#38bdf8");
+      ctx.fillStyle = tabGrad;
+      ctx.fillRect(16, 82, 260, 3);
+
+      // Active tab text
+      ctx.fillStyle = "rgba(56,189,248,0.2)";
+      drawRoundRect(ctx, 44, 106, 28, 28, 5);
+      ctx.fill();
+      ctx.font = `700 14px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText("TS", 49, 125);
+      ctx.font = `500 23px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillText(config.meta.tab1 || "memory.ts", 84, 127);
+
+      // Second tab text
+      ctx.font = `500 23px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#64748b";
+      ctx.fillText(config.meta.tab2 || "heart.d.ts", 320, 127);
+
+      // Breadcrumb bar
+      ctx.fillStyle = "#08080a";
+      ctx.fillRect(0, 156, W, 68);
+      ctx.font = `500 21px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#64748b";
+      const crumbFile = config.meta.tab1 || "memory.ts";
+      ctx.fillText(`${crumbFile}  ›`, 34, 198);
+      const fnX = 34 + ctx.measureText(`${crumbFile}  ›  `).width;
+      ctx.fillStyle = "rgba(217, 70, 239, 0.18)";
+      drawRoundRect(ctx, fnX, 176, 36, 28, 5);
+      ctx.fill();
+      ctx.font = `700 16px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#e879f9";
+      ctx.fillText("fn", fnX + 8, 195);
+      ctx.font = `500 21px "JetBrains Mono", monospace`;
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(config.meta.fnName || "rememberYou", fnX + 46, 198);
+
+      ctx.fillStyle = "rgba(255,255,255,0.07)";
+      ctx.fillRect(0, 223, W, 1);
+      ctx.restore();
+
+      // 4. Outro Terminal Panel
+      const targetSlide = isOutro ? 1 : 0;
+      termSlideProgress += (targetSlide - termSlideProgress) * 0.12;
+      if (termSlideProgress > 0.01) {
+        const panelH = 540;
+        const panelY = H - panelH * termSlideProgress;
+        ctx.save();
+        ctx.fillStyle = "rgba(9, 9, 13, 0.97)";
+        ctx.fillRect(0, panelY, W, panelH);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.fillRect(0, panelY, W, 2);
+
+        ctx.font = `600 19px "JetBrains Mono", monospace`;
+        ctx.fillStyle = "#64748b";
+        ctx.fillText("PROBLEMS     OUTPUT", 34, panelY + 38);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText("TERMINAL", 284, panelY + 38);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(284, panelY + 56, 102, 2);
+
+        ctx.fillStyle = "#34d399";
+        ctx.textAlign = "right";
+        ctx.fillText("● ts-node", W - 34, panelY + 38);
+        ctx.textAlign = "left";
+
+        ctx.fillStyle = "rgba(255,255,255,0.06)";
+        ctx.fillRect(0, panelY + 58, W, 1);
+
+        const termColors = { cmd: "#38bdf8", info: "#94a3b8", warn: "#fbbf24", error: "#ff2e63", success: "#34d399" };
+        ctx.font = `500 24px "JetBrains Mono", monospace`;
+        (visibleTermLines || []).forEach((item, i) => {
+          const tc = termColors[item.type] || "#94a3b8";
+          ctx.fillStyle = tc;
+          ctx.fillText(item.text || "", 36, panelY + 104 + i * 44);
+        });
+        ctx.restore();
+      }
+
+      // 5. Subtle cinematic vignette
+      const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.32, W / 2, H / 2, H * 0.65);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(2,2,4,0.68)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    function attachRecorderHandlers(stream, format, targetFps, targetBitrate, shouldRestorePresent) {
+      const options = {
+        videoBitsPerSecond: targetBitrate,
+        audioBitsPerSecond: 320_000
+      };
+      if (format.mimeType) options.mimeType = format.mimeType;
+
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream, options);
+
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blobType = format.mimeType || "video/webm";
+        const blob = new Blob(recordedChunks, { type: blobType });
+        const url = URL.createObjectURL(blob);
+        const filename = `coding-lyric-9x16-${targetFps}fps-HD-${Date.now()}.${format.ext}`;
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        // Keep a clickable fallback link in status toast for mobile browsers that block auto-download
+        editorToast.className = "status-toast";
+        editorToast.innerHTML = `✓ Video selesai! <a href="${url}" download="${filename}" style="color:#38bdf8;text-decoration:underline;">Klik di sini jika tidak otomatis terunduh</a>`;
+
+        isCanvasRecording = false;
+        if (activeCaptureStream) {
+          activeCaptureStream.getTracks().forEach(t => t.stop());
+          activeCaptureStream = null;
+        }
+        if (shouldRestorePresent) {
+          togglePresentation(false);
+        }
+        recordBtn.classList.remove("recording");
+        recordBtn.textContent = "● Rec HD";
+        updateStatusBadge("EXPORTED");
+      };
+
+      mediaRecorder.start(1000);
+      recordBtn.classList.add("recording");
+      recordBtn.textContent = "■ Stop";
+      updateStatusBadge(`REC ${targetFps}FPS`);
+
+      // Restart cleanly from 00:00
+      currentTime = 0;
+      lastTerminalCount = -1;
+      lastSurfaceHtml = "";
+      termSlideProgress = 0;
+      if (hasAudio) audioPlayer.currentTime = 0;
+      startPlayback();
+    }
+
+    async function startMobileCanvasRecording(targetFps, targetBitrate) {
+      if (typeof MediaRecorder === "undefined") {
+        alert("Browser ini tidak mendukung MediaRecorder. Gunakan Chrome / Safari versi terbaru.");
         return;
       }
 
+      if (!exportCanvas) {
+        exportCanvas = document.createElement("canvas");
+        exportCanvas.width = 1080;
+        exportCanvas.height = 1920;
+        exportCanvasCtx = exportCanvas.getContext("2d", { alpha: false });
+      }
+
+      if (typeof exportCanvas.captureStream !== "function") {
+        alert("Browser tidak mendukung Canvas captureStream. Gunakan mode Clean (F) + perekam layar HP.");
+        return;
+      }
+
+      ensureAudioContext();
+
+      // Mobile audio unlock inside direct tap gesture
+      if (hasAudio) {
+        try {
+          if (audioCtx && !audioSourceNode) {
+            audioSourceNode = audioCtx.createMediaElementSource(audioPlayer);
+            audioDestNode = audioCtx.createMediaStreamDestination();
+            audioSourceNode.connect(audioCtx.destination);
+            audioSourceNode.connect(audioDestNode);
+          }
+        } catch (_) {}
+      }
+
+      // Cap canvas captureStream cleanly to 60fps on mobile for smooth encoding, or targetFps
+      const canvasFps = Math.min(targetFps, /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 60 : targetFps);
+      const canvasStream = exportCanvas.captureStream(canvasFps);
+      activeCaptureStream = canvasStream;
+
+      const combinedTracks = [...canvasStream.getVideoTracks()];
+      if (audioDestNode) {
+        audioDestNode.stream.getAudioTracks().forEach(t => combinedTracks.push(t));
+      }
+      const combinedStream = new MediaStream(combinedTracks);
+      const format = pickBestVideoFormat();
+
+      isCanvasRecording = true;
+      // Paint initial frame immediately so stream has a frame before MediaRecorder starts
+      renderScene(0, 0.016);
+      attachRecorderHandlers(combinedStream, format, canvasFps, Math.min(targetBitrate, 24_000_000), false);
+    }
+
+    async function startRecording() {
       const targetFps = parseInt(exportFpsSelect.value, 10) || 120;
       const targetBitrate = parseInt(exportBitrateSelect.value, 10) || 48_000_000;
       const shouldAutoMax = !!autoMaxRecToggle.checked;
+      const isMobileOrNoDisplayMedia =
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getDisplayMedia !== "function";
 
+      // On Mobile Chrome / Safari / Firefox Mobile: record directly via Native 1080x1920 Canvas Engine!
+      if (isMobileOrNoDisplayMedia) {
+        try {
+          await startMobileCanvasRecording(targetFps, targetBitrate);
+        } catch (err) {
+          isCanvasRecording = false;
+          alert(`Gagal memulai rekaman di browser ini: ${err.message}`);
+        }
+        return;
+      }
+
+      // Desktop Chrome / Edge: use Tab Region Capture (falls back to Canvas Engine if unsupported)
       try {
         ensureAudioContext();
 
@@ -2514,15 +3045,14 @@
         activeCaptureStream = stream;
         const [videoTrack] = stream.getVideoTracks();
 
-        // Auto-maximize stage to full viewport height so Region Capture records at maximum HD pixel density
         wasPresentBeforeRec = document.body.classList.contains("presentation-mode");
-        if (shouldAutoMax && !wasPresentBeforeRec) {
+        const shouldRestore = shouldAutoMax && !wasPresentBeforeRec;
+        if (shouldRestore) {
           togglePresentation(true);
           await new Promise(r => setTimeout(r, 140));
           fitStageToViewport();
         }
 
-        // Request target high FPS (up to 120fps on 120Hz+ monitors)
         if (typeof videoTrack.applyConstraints === "function") {
           try {
             await videoTrack.applyConstraints({
@@ -2531,7 +3061,6 @@
           } catch (_) {}
         }
 
-        // Auto-crop strictly to the 9:16 stage element when Region Capture is supported (Chrome/Edge)
         if (window.CropTarget && typeof CropTarget.fromElement === "function" && typeof videoTrack.cropTo === "function") {
           try {
             const cropTarget = await CropTarget.fromElement(stageScaler);
@@ -2541,62 +3070,18 @@
           }
         }
 
-        // Combine video track + Web Audio destination track (uploaded MP3/WAV + clicks)
         const combinedTracks = [videoTrack];
         if (audioDestNode) {
           audioDestNode.stream.getAudioTracks().forEach(t => combinedTracks.push(t));
         }
         const combinedStream = new MediaStream(combinedTracks);
-
-        const mimeType = pickBestVideoMimeType();
-
-        recordedChunks = [];
-        mediaRecorder = new MediaRecorder(combinedStream, {
-          mimeType,
-          videoBitsPerSecond: targetBitrate,
-          audioBitsPerSecond: 320_000
-        });
-
-        mediaRecorder.ondataavailable = (ev) => {
-          if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
-        };
-
-        mediaRecorder.onstop = () => {
-          const blob = new Blob(recordedChunks, { type: mimeType });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `coding-lyric-9x16-${targetFps}fps-HD-${Date.now()}.webm`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 5000);
-
-          if (activeCaptureStream) {
-            activeCaptureStream.getTracks().forEach(t => t.stop());
-            activeCaptureStream = null;
-          }
-          if (shouldAutoMax && !wasPresentBeforeRec) {
-            togglePresentation(false);
-          }
-          recordBtn.classList.remove("recording");
-          recordBtn.textContent = "● Rec HD";
-          updateStatusBadge("EXPORTED");
-        };
+        const format = pickBestVideoFormat();
 
         videoTrack.addEventListener("ended", () => {
           if (mediaRecorder && mediaRecorder.state === "recording") stopRecording();
         });
 
-        mediaRecorder.start(1000);
-        recordBtn.classList.add("recording");
-        recordBtn.textContent = "■ Stop";
-        updateStatusBadge(`REC ${targetFps}FPS`);
-
-        // Automatically restart animation from 00:00 for a clean recording
-        currentTime = 0;
-        lastTerminalCount = -1;
-        lastSurfaceHtml = "";
-        if (hasAudio) audioPlayer.currentTime = 0;
-        startPlayback();
+        attachRecorderHandlers(combinedStream, format, targetFps, targetBitrate, shouldRestore);
       } catch (err) {
         if (shouldAutoMax && !wasPresentBeforeRec) {
           togglePresentation(false);
