@@ -107,6 +107,12 @@
       display: flex;
     }
 
+    body.presentation-mode.is-playing .exit-present-btn,
+    body.presentation-mode.is-counting-down .exit-present-btn {
+      opacity: 0;
+      pointer-events: none;
+    }
+
     .exit-present-btn {
       display: none;
       position: fixed;
@@ -123,11 +129,104 @@
       cursor: pointer;
       gap: 6px;
       align-items: center;
-      opacity: 0.35;
-      transition: opacity 0.2s;
+      opacity: 0.75;
+      transition: opacity 0.25s ease;
     }
     .exit-present-btn:hover {
       opacity: 1;
+    }
+
+    /* Fullscreen Play Button Overlay (Mobile & Clean Mode) */
+    .present-play-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9990;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    body.presentation-mode:not(.is-playing):not(.is-counting-down) .present-play-overlay {
+      display: flex;
+    }
+
+    .present-play-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 34px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(10, 12, 20, 0.82);
+      backdrop-filter: blur(14px);
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow:
+        0 14px 40px rgba(0, 0, 0, 0.75),
+        0 0 28px rgba(56, 189, 248, 0.35);
+      transition: transform 0.18s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+
+    .present-play-btn:hover,
+    .present-play-btn:active {
+      transform: scale(1.05);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(168, 85, 247, 0.92));
+      box-shadow:
+        0 16px 46px rgba(0, 0, 0, 0.8),
+        0 0 38px rgba(56, 189, 248, 0.55);
+    }
+
+    /* 3-Second Countdown Overlay */
+    .countdown-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9995;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      background: rgba(4, 4, 8, 0.55);
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+
+    body.is-counting-down .countdown-overlay {
+      display: flex;
+    }
+
+    .countdown-number {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: clamp(84px, 22vw, 150px);
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1;
+      text-shadow:
+        0 0 18px #38bdf8,
+        0 0 46px rgba(56, 189, 248, 0.8),
+        0 0 90px rgba(217, 70, 239, 0.55);
+      animation: countdownPop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .countdown-sub {
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+      opacity: 0.85;
+    }
+
+    @keyframes countdownPop {
+      0%   { opacity: 0; transform: scale(1.45); }
+      20%  { opacity: 1; transform: scale(1.0); }
+      82%  { opacity: 1; transform: scale(0.95); }
+      100% { opacity: 0; transform: scale(0.72); }
     }
 
     /* ==================== STAGE VIEWPORT ==================== */
@@ -1157,7 +1256,16 @@
   </style>
 </head>
 <body>
-  <button class="exit-present-btn" id="exitPresentBtn">✕ Keluar Fullscreen (Esc)</button>
+  <button class="exit-present-btn" id="exitPresentBtn">✕ Keluar Fullscreen</button>
+
+  <div class="present-play-overlay" id="presentPlayOverlay">
+    <button class="present-play-btn" id="presentPlayBtn">▶ Play</button>
+  </div>
+
+  <div class="countdown-overlay" id="countdownOverlay">
+    <div class="countdown-number" id="countdownNumber">3</div>
+    <div class="countdown-sub">Mulai dalam...</div>
+  </div>
 
   <div class="app-shell">
   <div class="studio-shell">
@@ -1601,6 +1709,8 @@
     const recordBtn = document.getElementById("recordBtn");
     const presentBtn = document.getElementById("presentBtn");
     const exitPresentBtn = document.getElementById("exitPresentBtn");
+    const presentPlayBtn = document.getElementById("presentPlayBtn");
+    const countdownNumber = document.getElementById("countdownNumber");
     const timelineSlider = document.getElementById("timelineSlider");
     const timeCurrentEl = document.getElementById("timeCurrent");
     const timeTotalEl = document.getElementById("timeTotal");
@@ -2219,13 +2329,66 @@
       requestAnimationFrame(tick);
     }
 
+    let countdownTimerId = null;
+
+    function cancelCountdown() {
+      if (countdownTimerId !== null) {
+        clearTimeout(countdownTimerId);
+        countdownTimerId = null;
+      }
+      document.body.classList.remove("is-counting-down");
+    }
+
+    function startPlaybackWithCountdown(seconds = 3) {
+      cancelCountdown();
+      ensureAudioContext();
+
+      // Unlock mobile audio playback right inside the user's tap gesture
+      if (hasAudio) {
+        const prevMuted = audioPlayer.muted;
+        audioPlayer.muted = true;
+        audioPlayer.play().then(() => {
+          audioPlayer.pause();
+          audioPlayer.muted = prevMuted;
+        }).catch(() => {
+          audioPlayer.muted = prevMuted;
+        });
+      }
+
+      document.body.classList.add("is-counting-down");
+      let remaining = seconds;
+
+      function stepCountdown() {
+        countdownNumber.textContent = String(remaining);
+        // Restart CSS pop animation cleanly on each tick
+        countdownNumber.style.animation = "none";
+        void countdownNumber.offsetWidth;
+        countdownNumber.style.animation = "";
+
+        if (remaining <= 1) {
+          countdownTimerId = setTimeout(() => {
+            countdownTimerId = null;
+            document.body.classList.remove("is-counting-down");
+            startPlayback();
+          }, 1000);
+        } else {
+          remaining--;
+          countdownTimerId = setTimeout(stepCountdown, 1000);
+        }
+      }
+
+      stepCountdown();
+    }
+
     function startPlayback() {
+      cancelCountdown();
       ensureAudioContext();
       if (currentTime >= config.duration - 0.05) {
         currentTime = 0;
         lastTerminalCount = -1;
       }
       isPlaying = true;
+      document.body.classList.add("is-playing");
       playPauseBtn.textContent = "❚❚ Pause";
       updateStatusBadge(mediaRecorder && mediaRecorder.state === "recording" ? "REC HD" : "PLAYING");
       if (hasAudio) {
@@ -2235,7 +2398,9 @@
     }
 
     function pausePlayback() {
+      cancelCountdown();
       isPlaying = false;
+      document.body.classList.remove("is-playing");
       playPauseBtn.textContent = "▶ Play";
       updateStatusBadge(currentTime >= config.duration ? "FINISHED" : "PAUSED");
       if (hasAudio && !audioPlayer.paused) {
@@ -2563,12 +2728,26 @@
 
     function togglePresentation(force) {
       const next = typeof force === "boolean" ? force : !document.body.classList.contains("presentation-mode");
+      if (!next) cancelCountdown();
       document.body.classList.toggle("presentation-mode", next);
       setTimeout(fitStageToViewport, 20);
     }
 
     presentBtn.addEventListener("click", () => togglePresentation(true));
     exitPresentBtn.addEventListener("click", () => togglePresentation(false));
+
+    presentPlayBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startPlaybackWithCountdown(3);
+    });
+
+    // In fullscreen mode, tapping the screen while playing/counting pauses & reveals Play + Exit again
+    stageViewport.addEventListener("click", () => {
+      if (!document.body.classList.contains("presentation-mode")) return;
+      if (isPlaying || document.body.classList.contains("is-counting-down")) {
+        pausePlayback();
+      }
+    });
 
     window.addEventListener("keydown", (e) => {
       const tag = document.activeElement?.tagName;
