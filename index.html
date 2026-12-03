@@ -144,11 +144,32 @@
       z-index: 9990;
       align-items: center;
       justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 20px;
       pointer-events: none;
     }
 
     body.presentation-mode:not(.is-playing):not(.is-counting-down) .present-play-overlay {
       display: flex;
+    }
+
+    .present-rec-btn {
+      border-color: rgba(255, 46, 99, 0.65);
+      background: rgba(34, 10, 18, 0.85);
+      color: #ff6b8b;
+      box-shadow:
+        0 14px 40px rgba(0, 0, 0, 0.75),
+        0 0 28px rgba(255, 46, 99, 0.32);
+    }
+
+    .present-rec-btn:hover,
+    .present-rec-btn:active {
+      background: linear-gradient(135deg, #ff2e63, #e11d48);
+      color: #ffffff;
+      box-shadow:
+        0 16px 46px rgba(0, 0, 0, 0.8),
+        0 0 38px rgba(255, 46, 99, 0.55);
     }
 
     .present-play-btn {
@@ -1260,6 +1281,7 @@
 
   <div class="present-play-overlay" id="presentPlayOverlay">
     <button class="present-play-btn" id="presentPlayBtn">▶ Play</button>
+    <button class="present-play-btn present-rec-btn" id="presentRecBtn">● Rec HD</button>
   </div>
 
   <div class="countdown-overlay" id="countdownOverlay">
@@ -1710,6 +1732,7 @@
     const presentBtn = document.getElementById("presentBtn");
     const exitPresentBtn = document.getElementById("exitPresentBtn");
     const presentPlayBtn = document.getElementById("presentPlayBtn");
+    const presentRecBtn = document.getElementById("presentRecBtn");
     const countdownNumber = document.getElementById("countdownNumber");
     const timelineSlider = document.getElementById("timelineSlider");
     const timeCurrentEl = document.getElementById("timeCurrent");
@@ -2344,7 +2367,7 @@
       document.body.classList.remove("is-counting-down");
     }
 
-    function startPlaybackWithCountdown(seconds = 3) {
+    function startPlaybackWithCountdown(seconds = 3, onComplete = null) {
       cancelCountdown();
       ensureAudioContext();
 
@@ -2374,7 +2397,8 @@
           countdownTimerId = setTimeout(() => {
             countdownTimerId = null;
             document.body.classList.remove("is-counting-down");
-            startPlayback();
+            if (typeof onComplete === "function") onComplete();
+            else startPlayback();
           }, 1000);
         } else {
           remaining--;
@@ -3226,10 +3250,19 @@
       startPlaybackWithCountdown(3);
     });
 
-    // In fullscreen mode, tapping the screen while playing/counting pauses & reveals Play + Exit again
+    presentRecBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startPlaybackWithCountdown(3, () => {
+        startRecording();
+      });
+    });
+
+    // In fullscreen mode, tapping the screen while playing/counting pauses (or stops recording) & reveals controls
     stageViewport.addEventListener("click", () => {
       if (!document.body.classList.contains("presentation-mode")) return;
-      if (isPlaying || document.body.classList.contains("is-counting-down")) {
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        stopRecording();
+      } else if (isPlaying || document.body.classList.contains("is-counting-down")) {
         pausePlayback();
       }
     });
