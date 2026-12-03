@@ -2,7 +2,7 @@
 
 🌐 **Live Demo:** [https://tiyoy.github.io/codelyric/](https://tiyoy.github.io/codelyric/)
 
-Aplikasi web single-file (**HTML, CSS, JavaScript**) untuk membuat video lirik vertikal **9:16 (1080×1920)** bergaya coding **TypeScript di VS Code Dark Mode** dengan efek visual sinematik, **efek Jedag-Jedug (JJ) beat-reactive**, sinkronisasi audio, dan perekaman video HD hingga **120 FPS**.
+Aplikasi web single-file (**HTML, CSS, JavaScript**) untuk membuat video lirik vertikal **9:16 (1080×1920)** bergaya coding **TypeScript di VS Code Dark Mode** dengan efek visual sinematik, **perpindahan angle kamera 3D dinamis (Multi-Angle)**, sinkronisasi audio, dan perekaman video HD hingga **120 FPS**.
 
 ---
 
@@ -16,7 +16,7 @@ Aplikasi web single-file (**HTML, CSS, JavaScript**) untuk membuat video lirik v
 - **Neon Bloom & Glow**: Pendar cahaya (`text-shadow`) neon kuat pada baris aktif serta kursor vertikal yang warnanya berubah dinamis mengikuti warna token yang sedang diketik.
 - **Glossy Reflection**: Refleksi vertikal terbalik yang buram dan pudar tepat di bawah baris aktif seperti di atas kaca hitam mengilap.
 - **3D Camera Tracking & Depth of Field**: Perspektif 3D miring (`rotateX`, `rotateY`, `rotateZ`) dengan fisika pegas (*spring physics*) yang mengikuti kursor secara mulus tanpa terpotong di sisi kanan, sementara baris di atasnya perlahan menjadi buram dan meredup.
-- **Efek Jedag-Jedug (JJ) Beat-Reactive**: Kamera zoom-punch, tilt 3D kanan-kiri bergantian, micro-shake, dan flash neon otomatis mengikuti hentakan bass lagu MP3/WAV secara real-time (via Web Audio `AnalyserNode`) atau mengikuti **BPM internal** saat tanpa audio.
+- **Multi-Angle 3D Camera Cuts**: 8 preset sudut kamera 3D (*Low-Angle Left Dutch*, *High-Angle Right Sweep*, *Extreme Macro*, *Steep Right Profile*, *Left Whip Tilt*, *Wide Hero*, dll.) yang berpindah mulus dengan pivot tepat di posisi kursor sehingga teks tetap fokus di tengah frame.
 
 ### 3. Mikro-Interaksi IDE
 - **Red Squiggly Error + Label**: Garis bergelombang merah dan badge error singkat pada kata kunci emosional/error.
