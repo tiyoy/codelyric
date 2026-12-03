@@ -1,0 +1,2524 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeLyric Studio — 9:16 TypeScript Lyric Video</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #040406;
+      --bg-panel: #0c0d12;
+      --bg-panel-elevated: #13151e;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text-ui: #e2e8f0;
+      --text-muted: #7c859c;
+      --yellow: #fbbf24;
+
+      /* IDE Stage Palette */
+      --ide-bg: #08080a;
+      --ide-chrome: #0b0b0f;
+      --ide-tab-active: #08080a;
+      --ide-tab-inactive: #0f1016;
+      --ide-border: rgba(255, 255, 255, 0.07);
+
+      /* Neon Syntax Colors */
+      --tok-keyword: #d946ef;
+      --tok-function: #38bdf8;
+      --tok-variable: #22d3ee;
+      --tok-string: #fbbf24;
+      --tok-emotion: #ff2e63;
+      --tok-type: #34d399;
+      --tok-number: #f472b6;
+      --tok-comment: #64748b;
+      --tok-operator: #a5b4fc;
+      --tok-plain: #e2e8f0;
+
+      /* Dynamic Cursor & FX Controls */
+      --cursor-color: #38bdf8;
+      --glow-strength: 1;
+      --dof-strength: 1;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-ui);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==================== STUDIO LAYOUT ==================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      min-height: 100vh;
+    }
+
+    .studio-shell {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr minmax(320px, 390px);
+      width: 100%;
+    }
+
+    body.presentation-mode {
+      overflow: hidden !important;
+      height: 100dvh !important;
+    }
+
+    body.presentation-mode .app-shell {
+      height: 100dvh;
+    }
+
+    body.presentation-mode .studio-shell {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+      height: 100dvh;
+    }
+
+    body.presentation-mode .studio-sidebar,
+    body.presentation-mode .app-footer {
+      display: none;
+    }
+
+    body.presentation-mode .stage-viewport {
+      height: 100dvh !important;
+      min-height: 100dvh !important;
+      padding: 0;
+      background: #000;
+    }
+
+    body.presentation-mode .exit-present-btn {
+      display: flex;
+    }
+
+    .exit-present-btn {
+      display: none;
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 9999;
+      background: rgba(12, 13, 18, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: #cbd5e1;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      gap: 6px;
+      align-items: center;
+      opacity: 0.35;
+      transition: opacity 0.2s;
+    }
+    .exit-present-btn:hover {
+      opacity: 1;
+    }
+
+    /* ==================== STAGE VIEWPORT ==================== */
+    .stage-viewport {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.06), transparent 55%),
+        radial-gradient(circle at 50% 60%, rgba(217, 70, 239, 0.05), transparent 60%),
+        #040406;
+      overflow: hidden;
+    }
+
+    .stage-scaler {
+      position: relative;
+      /* Width/height computed dynamically in JS to fit viewport at exact 9:16 */
+      border-radius: 18px;
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.9),
+        0 0 0 1px rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      background: var(--ide-bg);
+    }
+
+    body.presentation-mode .stage-scaler {
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    /* Native 1080x1920 Virtual Canvas */
+    .stage-916 {
+      width: 1080px;
+      height: 1920px;
+      position: relative;
+      background: var(--ide-bg);
+      transform-origin: top left;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      user-select: none;
+    }
+
+    /* Subtle dark obsidian glass sheen & ambient light */
+    .stage-ambient-glow {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        radial-gradient(640px circle at var(--aura-x, 50%) var(--aura-y, 48%), color-mix(in srgb, var(--cursor-color) 16%, transparent), transparent 65%),
+        radial-gradient(900px circle at 50% 105%, rgba(217, 70, 239, 0.08), transparent 55%);
+      transition: background 0.15s linear;
+    }
+
+    /* Subtle scanline/grain vignette for cinematic feel */
+    .stage-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      background:
+        radial-gradient(ellipse at center, transparent 52%, rgba(2, 2, 4, 0.72) 100%),
+        linear-gradient(to bottom, rgba(8, 8, 10, 0.32) 0%, transparent 12%, transparent 86%, rgba(4, 4, 6, 0.78) 100%);
+    }
+
+    /* ==================== MINIMALIST VS CODE CHROME ==================== */
+    .ide-chrome {
+      position: relative;
+      z-index: 25;
+      background: rgba(10, 10, 14, 0.92);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--ide-border);
+      padding-top: 38px;
+      flex-shrink: 0;
+    }
+
+    .ide-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px 18px;
+    }
+
+    .window-dots {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .window-dot {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      opacity: 0.85;
+    }
+    .dot-red { background: #ff5f56; box-shadow: 0 0 10px rgba(255, 95, 86, 0.45); }
+    .dot-yellow { background: #ffbd2e; box-shadow: 0 0 10px rgba(255, 189, 46, 0.35); }
+    .dot-green { background: #27c93f; box-shadow: 0 0 10px rgba(39, 201, 63, 0.35); }
+
+    .ide-workspace-title {
+      font-size: 20px;
+      color: #64748b;
+      letter-spacing: 0.04em;
+      font-weight: 500;
+    }
+
+    .ide-status-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      color: #64748b;
+    }
+
+    .live-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--cursor-color);
+      box-shadow: 0 0 12px var(--cursor-color);
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+
+    /* Tabs */
+    .ide-tabs {
+      display: flex;
+      align-items: stretch;
+      background: #0d0d12;
+      border-top: 1px solid rgba(255,255,255,0.04);
+      padding: 0 16px;
+      gap: 4px;
+    }
+
+    .ide-tab {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 30px;
+      font-size: 23px;
+      font-weight: 500;
+      color: #64748b;
+      background: transparent;
+      border-right: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .ide-tab.active {
+      color: #f1f5f9;
+      background: var(--ide-tab-active);
+      border-top-left-radius: 8px;
+      border-top-right-radius: 8px;
+    }
+
+    .ide-tab.active::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--tok-keyword), var(--tok-function));
+      box-shadow: 0 0 16px var(--tok-function);
+    }
+
+    .ts-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 5px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+    }
+
+    .ide-tab:not(.active) .ts-badge {
+      opacity: 0.45;
+      border-color: rgba(148, 163, 184, 0.25);
+      background: rgba(148, 163, 184, 0.1);
+      color: #94a3b8;
+    }
+
+    .tab-dirty-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(248, 250, 252, 0.65);
+      margin-left: 4px;
+    }
+
+    /* Breadcrumb */
+    .ide-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 34px;
+      background: var(--ide-bg);
+      font-size: 21px;
+      color: #64748b;
+      border-top: 1px solid rgba(255,255,255,0.03);
+    }
+
+    .crumb-sep {
+      color: #475569;
+      font-size: 20px;
+    }
+
+    .crumb-fn {
+      color: var(--tok-function);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+
+    .crumb-fn-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: rgba(217, 70, 239, 0.16);
+      color: #e879f9;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    /* ==================== 3D CAMERA & EDITOR WORLD ==================== */
+    .editor-perspective-root {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      perspective: 1350px;
+      perspective-origin: 50% 46%;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    .camera-rig {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: max-content;
+      min-width: 1080px;
+      min-height: 1450px;
+      transform-style: preserve-3d;
+      transform-origin: 0 0;
+      will-change: transform;
+      padding: 110px 180px 480px 44px;
+    }
+
+    /* Subtle reflective floor plane glow */
+    .code-surface {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ==================== CODE LINES & DEPTH OF FIELD ==================== */
+    .code-line-wrap {
+      position: relative;
+      display: flex;
+      align-items: baseline;
+      min-height: 54px;
+      transition: filter 0.35s ease, opacity 0.35s ease, transform 0.35s ease;
+      will-change: filter, opacity;
+    }
+
+    .line-gutter {
+      width: 68px;
+      flex-shrink: 0;
+      text-align: right;
+      padding-right: 28px;
+      font-size: 26px;
+      color: #2f3547;
+      user-select: none;
+      transition: color 0.25s ease, text-shadow 0.25s ease;
+    }
+
+    .code-line-wrap.is-active .line-gutter {
+      color: #94a3b8;
+      text-shadow: 0 0 12px rgba(148, 163, 184, 0.45);
+    }
+
+    .line-content {
+      position: relative;
+      flex: 1;
+      font-size: 36px;
+      line-height: 1.48;
+      letter-spacing: -0.01em;
+      white-space: pre;
+      color: var(--tok-plain);
+    }
+
+    /* Active line subtle horizontal highlight bar */
+    .code-line-wrap.is-active::before {
+      content: '';
+      position: absolute;
+      left: -24px;
+      right: -24px;
+      top: -6px;
+      bottom: -6px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), color-mix(in srgb, var(--cursor-color) 6%, transparent) 45%, transparent 92%);
+      border-left: 3px solid var(--cursor-color);
+      box-shadow: -4px 0 18px color-mix(in srgb, var(--cursor-color) 45%, transparent);
+      border-radius: 4px;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    /* ==================== SYNTAX TOKENS & NEON BLOOM ==================== */
+    .tok {
+      --tok-color: var(--tok-plain);
+      color: var(--tok-color);
+      position: relative;
+      display: inline;
+    }
+
+    .tok-keyword  { --tok-color: var(--tok-keyword); font-weight: 600; }
+    .tok-function { --tok-color: var(--tok-function); font-weight: 600; }
+    .tok-variable { --tok-color: var(--tok-variable); }
+    .tok-string   { --tok-color: var(--tok-string); }
+    .tok-emotion  { --tok-color: var(--tok-emotion); font-weight: 700; }
+    .tok-type     { --tok-color: var(--tok-type); }
+    .tok-number   { --tok-color: var(--tok-number); }
+    .tok-comment  { --tok-color: var(--tok-comment); font-style: italic; }
+    .tok-operator { --tok-color: var(--tok-operator); }
+    .tok-plain    { --tok-color: var(--tok-plain); }
+
+    /* Neon Bloom on inactive (mild) vs active (intense!) */
+    .code-line-wrap:not(.is-active) .tok {
+      text-shadow:
+        0 0 calc(8px * var(--glow-strength)) color-mix(in srgb, var(--tok-color) 35%, transparent);
+    }
+
+    .code-line-wrap.is-active .tok {
+      text-shadow:
+        0 0 calc(6px * var(--glow-strength)) color-mix(in srgb, var(--tok-color) 90%, transparent),
+        0 0 calc(18px * var(--glow-strength)) color-mix(in srgb, var(--tok-color) 75%, transparent),
+        0 0 calc(38px * var(--glow-strength)) color-mix(in srgb, var(--tok-color) 48%, transparent);
+    }
+
+    .code-line-wrap.is-active .tok-emotion {
+      text-shadow:
+        0 0 calc(8px * var(--glow-strength)) #ff2e63,
+        0 0 calc(24px * var(--glow-strength)) rgba(255, 46, 99, 0.85),
+        0 0 calc(52px * var(--glow-strength)) rgba(255, 46, 99, 0.6);
+    }
+
+    /* ==================== DYNAMIC NEON CURSOR ==================== */
+    .typing-cursor {
+      display: inline-block;
+      width: 4px;
+      height: 44px;
+      vertical-align: text-bottom;
+      margin-left: 2px;
+      margin-bottom: -4px;
+      border-radius: 2px;
+      background: #ffffff;
+      box-shadow:
+        0 0 6px #ffffff,
+        0 0 14px var(--cursor-color),
+        0 0 30px var(--cursor-color),
+        0 0 54px var(--cursor-color);
+      animation: cursorPulse 0.9s ease-in-out infinite;
+    }
+
+    @keyframes cursorPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+
+    /* ==================== GLOSSY GLASS REFLECTION ==================== */
+    .glossy-reflection {
+      position: absolute;
+      left: 68px;
+      top: 100%;
+      margin-top: 2px;
+      font-size: 36px;
+      line-height: 1.48;
+      letter-spacing: -0.01em;
+      white-space: pre;
+      pointer-events: none;
+      user-select: none;
+      transform: scaleY(-0.88) skewX(-6deg);
+      transform-origin: top left;
+      opacity: 0.36;
+      filter: blur(2.6px) saturate(1.35);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.38) 42%, rgba(0, 0, 0, 0) 92%);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.38) 42%, rgba(0, 0, 0, 0) 92%);
+      z-index: 2;
+    }
+
+    .glossy-reflection .typing-cursor {
+      animation: none;
+      opacity: 0.75;
+    }
+
+    /* ==================== RED SQUIGGLY ERROR & LABEL ==================== */
+    .has-error {
+      position: relative;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 4.5 Q 3 0.5, 6 4.5 T 12 4.5' fill='none' stroke='%23ff2e63' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: repeat-x;
+      background-position: left bottom;
+      background-size: 14px 7px;
+      padding-bottom: 5px;
+    }
+
+    .error-inline-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 18px;
+      padding: 4px 14px;
+      border-radius: 8px;
+      background: rgba(255, 46, 99, 0.14);
+      border: 1px solid rgba(255, 46, 99, 0.55);
+      color: #ff6b8b;
+      font-size: 19px;
+      font-weight: 500;
+      vertical-align: middle;
+      box-shadow: 0 0 22px rgba(255, 46, 99, 0.28);
+      text-shadow: 0 0 10px rgba(255, 46, 99, 0.55);
+      animation: errorPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes errorPop {
+      from { opacity: 0; transform: translateY(6px) scale(0.95); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ==================== INTELLISENSE AUTOCOMPLETE POPUP ==================== */
+    .intellisense-popup {
+      position: absolute;
+      z-index: 40;
+      min-width: 470px;
+      background: rgba(15, 16, 24, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 12px;
+      box-shadow:
+        0 20px 55px rgba(0, 0, 0, 0.85),
+        0 0 30px rgba(56, 189, 248, 0.16);
+      padding: 8px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+      transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .intellisense-popup.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .intellisense-popup.accepting .is-item.selected {
+      background: rgba(56, 189, 248, 0.35);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+    }
+
+    .is-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      font-size: 22px;
+      color: #cbd5e1;
+      transition: background 0.15s ease;
+    }
+
+    .is-item.selected {
+      background: rgba(56, 189, 248, 0.18);
+      color: #ffffff;
+    }
+
+    .is-item-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .is-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: rgba(217, 70, 239, 0.2);
+      color: #e879f9;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .is-label {
+      font-weight: 600;
+    }
+
+    .is-detail {
+      font-size: 19px;
+      color: #7c859c;
+    }
+
+    .is-item.selected .is-detail {
+      color: #38bdf8;
+    }
+
+    .is-item.danger .is-detail {
+      color: #fb7185;
+    }
+
+    /* ==================== TERMINAL PANEL (OUTRO) ==================== */
+    .terminal-panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 540px;
+      z-index: 28;
+      background: rgba(9, 9, 13, 0.96);
+      backdrop-filter: blur(20px);
+      border-top: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.85);
+      transform: translateY(105%);
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .terminal-panel.open {
+      transform: translateY(0%);
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 34px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 19px;
+      letter-spacing: 0.08em;
+    }
+
+    .terminal-tabs {
+      display: flex;
+      gap: 28px;
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    .terminal-tab.active {
+      color: #f8fafc;
+      position: relative;
+    }
+
+    .terminal-tab.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -19px;
+      height: 2px;
+      background: #38bdf8;
+      box-shadow: 0 0 12px #38bdf8;
+    }
+
+    .terminal-shell-badge {
+      color: #34d399;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .terminal-body {
+      flex: 1;
+      padding: 28px 36px;
+      font-size: 25px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .term-line {
+      opacity: 0;
+      transform: translateY(8px);
+      animation: termIn 0.25s ease forwards;
+      white-space: pre-wrap;
+    }
+
+    @keyframes termIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .term-cmd { color: #38bdf8; text-shadow: 0 0 12px rgba(56, 189, 248, 0.45); }
+    .term-info { color: #94a3b8; }
+    .term-warn { color: #fbbf24; text-shadow: 0 0 12px rgba(251, 191, 36, 0.4); }
+    .term-error { color: #ff2e63; text-shadow: 0 0 14px rgba(255, 46, 99, 0.55); font-weight: 600; }
+    .term-success { color: #34d399; text-shadow: 0 0 14px rgba(52, 211, 153, 0.5); }
+
+    /* ==================== STUDIO SIDEBAR CONTROLS ==================== */
+    .studio-sidebar {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px;
+      gap: 18px;
+    }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .card {
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Playback Buttons */
+    .transport-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-ui);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      font-family: inherit;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #a855f7);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(14, 165, 233, 0.28);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.1);
+      border-color: transparent;
+    }
+
+    .btn-danger {
+      background: rgba(255, 46, 99, 0.16);
+      border-color: rgba(255, 46, 99, 0.45);
+      color: #ff6b8b;
+    }
+
+    .btn-danger.recording {
+      background: #ff2e63;
+      color: #fff;
+      animation: recPulse 1.2s infinite;
+    }
+
+    @keyframes recPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 46, 99, 0.6); }
+      50% { box-shadow: 0 0 0 8px rgba(255, 46, 99, 0); }
+    }
+
+    /* Timeline Scrubber */
+    .timeline-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .timeline-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      cursor: pointer;
+    }
+
+    /* File Upload */
+    .upload-zone {
+      position: relative;
+      border: 1px dashed rgba(255, 255, 255, 0.18);
+      border-radius: 9px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .upload-zone:hover {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .upload-zone input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .upload-label {
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .upload-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Sliders & Toggles */
+    .control-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .text-input {
+      width: 100%;
+      background: #090a0f;
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 7px 9px;
+      color: #f1f5f9;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: #38bdf8;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .script-textarea {
+      width: 100%;
+      min-height: 185px;
+      resize: vertical;
+      background: #07080c;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 10px;
+      color: #cbd5e1;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      outline: none;
+    }
+
+    .script-textarea:focus {
+      border-color: #38bdf8;
+    }
+
+    .status-toast {
+      font-size: 11px;
+      color: #34d399;
+      min-height: 15px;
+    }
+    .status-toast.error {
+      color: #fb7185;
+    }
+
+    .hint-box {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 8px;
+      padding: 9px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    /* ==================== FOOTER ==================== */
+    .app-footer {
+      flex-shrink: 0;
+      width: 100%;
+      padding: 11px 20px;
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      background: rgba(10, 11, 16, 0.96);
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .app-footer a {
+      text-decoration: none;
+      font-weight: 600;
+      transition: opacity 0.2s, text-shadow 0.2s;
+    }
+
+    .app-footer a:hover {
+      opacity: 0.9;
+      text-decoration: underline;
+      text-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+    }
+
+    /* ==================== RESPONSIVE BREAKPOINTS ==================== */
+    /* Tablet & Compact Laptop */
+    @media (max-width: 1024px) {
+      html, body {
+        height: auto;
+        min-height: 100dvh;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      .app-shell {
+        height: auto;
+        min-height: 100dvh;
+      }
+
+      .studio-shell {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto;
+      }
+
+      .stage-viewport {
+        height: min(68dvh, 720px);
+        min-height: 360px;
+        padding: 14px;
+      }
+
+      .studio-sidebar {
+        height: auto;
+        overflow-y: visible;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+        padding: 18px;
+        gap: 16px;
+      }
+    }
+
+    /* Mobile Portrait */
+    @media (max-width: 560px) {
+      .stage-viewport {
+        height: min(62dvh, 540px);
+        min-height: 300px;
+        padding: 10px;
+      }
+
+      .stage-scaler {
+        border-radius: 12px;
+      }
+
+      .studio-sidebar {
+        padding: 14px;
+        gap: 14px;
+      }
+
+      .brand-header {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .control-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .btn {
+        min-height: 40px;
+        font-size: 13px;
+      }
+
+      .script-textarea {
+        min-height: 150px;
+      }
+
+      .app-footer {
+        font-size: 11px;
+        padding: 12px 14px;
+      }
+    }
+
+    /* Mobile Landscape (keep stage & controls side-by-side) */
+    @media (max-height: 540px) and (orientation: landscape) {
+      html, body {
+        height: 100dvh;
+        overflow: hidden;
+      }
+
+      .app-shell {
+        height: 100dvh;
+      }
+
+      .studio-shell {
+        grid-template-columns: 1fr minmax(270px, 330px);
+        grid-template-rows: 1fr;
+      }
+
+      .stage-viewport {
+        height: 100%;
+        min-height: 0;
+        padding: 8px;
+      }
+
+      .studio-sidebar {
+        height: 100%;
+        overflow-y: auto;
+        border-top: none;
+        border-left: 1px solid var(--border-subtle);
+        padding: 12px;
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <button class="exit-present-btn" id="exitPresentBtn">✕ Keluar Fullscreen (Esc)</button>
+
+  <div class="app-shell">
+  <div class="studio-shell">
+    <!-- ==================== 9:16 STAGE VIEWPORT ==================== -->
+    <main class="stage-viewport" id="stageViewport">
+      <div class="stage-scaler" id="stageScaler">
+        <div class="stage-916" id="stage916">
+          <div class="stage-ambient-glow" id="stageAmbient"></div>
+
+          <!-- Minimalist VS Code Chrome -->
+          <header class="ide-chrome">
+            <div class="ide-titlebar">
+              <div class="window-dots">
+                <span class="window-dot dot-red"></span>
+                <span class="window-dot dot-yellow"></span>
+                <span class="window-dot dot-green"></span>
+              </div>
+              <div class="ide-workspace-title" id="uiWorkspaceTitle">midnight-lyrics — VS Code</div>
+              <div class="ide-status-pill">
+                <span class="live-dot"></span>
+                <span id="uiClockBadge">00:00.0</span>
+              </div>
+            </div>
+
+            <div class="ide-tabs">
+              <div class="ide-tab active">
+                <span class="ts-badge">TS</span>
+                <span id="uiTab1">memory.ts</span>
+                <span class="tab-dirty-dot"></span>
+              </div>
+              <div class="ide-tab">
+                <span class="ts-badge">TS</span>
+                <span id="uiTab2">heart.d.ts</span>
+              </div>
+            </div>
+
+            <div class="ide-breadcrumb">
+              <span id="uiCrumbFile">memory.ts</span>
+              <span class="crumb-sep">›</span>
+              <span class="crumb-fn">
+                <span class="crumb-fn-icon">fn</span>
+                <span id="uiCrumbFn">rememberYou</span>
+              </span>
+            </div>
+          </header>
+
+          <!-- 3D Perspective Camera World -->
+          <section class="editor-perspective-root" id="editorRoot">
+            <div class="camera-rig" id="cameraRig">
+              <div class="code-surface" id="codeSurface"></div>
+
+              <!-- IntelliSense Autocomplete Popup -->
+              <div class="intellisense-popup" id="intellisensePopup"></div>
+            </div>
+          </section>
+
+          <!-- Outro Terminal Panel -->
+          <aside class="terminal-panel" id="terminalPanel">
+            <div class="terminal-header">
+              <div class="terminal-tabs">
+                <span class="terminal-tab">PROBLEMS</span>
+                <span class="terminal-tab">OUTPUT</span>
+                <span class="terminal-tab active">TERMINAL</span>
+                <span class="terminal-tab">DEBUG CONSOLE</span>
+              </div>
+              <div class="terminal-shell-badge">
+                <span>●</span> ts-node
+              </div>
+            </div>
+            <div class="terminal-body" id="terminalBody"></div>
+          </aside>
+
+          <div class="stage-vignette"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== STUDIO CONTROL SIDEBAR ==================== -->
+    <aside class="studio-sidebar">
+      <div class="brand-header">
+        <div class="brand-title">
+          <span>CodeLyric Studio</span>
+          <span class="brand-badge">9:16 • 1080×1920</span>
+        </div>
+        <button class="btn" id="presentBtn" title="Mode Presentasi / OBS (F)" style="padding:6px 10px;font-size:12px;">⛶ Clean</button>
+      </div>
+
+      <!-- Playback & Timeline -->
+      <div class="card">
+        <div class="card-title">
+          <span>Playback & Export HD</span>
+          <span id="playbackStateLabel">READY • <span id="fpsReadout">--</span> FPS</span>
+        </div>
+
+        <div class="transport-row">
+          <button class="btn btn-primary" id="playPauseBtn">▶ Play</button>
+          <button class="btn" id="restartBtn" title="Ulang dari 00:00">↺</button>
+          <button class="btn btn-danger" id="recordBtn" title="Rekam video 9:16 HD (.webm)">● Rec HD</button>
+        </div>
+
+        <div class="timeline-wrap">
+          <input type="range" id="timelineSlider" min="0" max="34" step="0.01" value="0" />
+          <div class="timeline-meta">
+            <span id="timeCurrent">00:00.0</span>
+            <span id="timeTotal">00:34.0</span>
+          </div>
+        </div>
+
+        <div class="control-grid">
+          <div class="field">
+            <label>Target Frame Rate</label>
+            <select class="text-input" id="exportFpsSelect">
+              <option value="120" selected>120 FPS (Ultra Smooth)</option>
+              <option value="60">60 FPS (Standard HD)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Bitrate / Ketajaman</label>
+            <select class="text-input" id="exportBitrateSelect">
+              <option value="48000000" selected>Ultra HD (48 Mbps)</option>
+              <option value="24000000">Full HD (24 Mbps)</option>
+              <option value="14000000">High (14 Mbps)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <span>Auto-Maximize HD saat Rekam</span>
+          <input type="checkbox" id="autoMaxRecToggle" checked />
+        </div>
+      </div>
+
+      <!-- Audio Sync -->
+      <div class="card">
+        <div class="card-title">
+          <span>Audio Track (MP3 / WAV)</span>
+          <button class="btn" id="clearAudioBtn" style="padding:3px 8px;font-size:11px;display:none;">Hapus</button>
+        </div>
+        <label class="upload-zone">
+          <input type="file" id="audioInput" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,.mp3,.wav,.m4a,.ogg" />
+          <div style="overflow:hidden;">
+            <div class="upload-label" id="audioFileName">Pilih file MP3 / WAV untuk sinkronisasi...</div>
+            <div class="upload-sub" id="audioFileSub">Opsional — tanpa audio menggunakan timer internal</div>
+          </div>
+          <span style="font-size:16px;">🎵</span>
+        </label>
+        <div class="toggle-row">
+          <span>Suara ketikan keyboard (subtle)</span>
+          <input type="checkbox" id="keySoundToggle" checked />
+        </div>
+      </div>
+
+      <!-- IDE Chrome & Visual FX -->
+      <div class="card">
+        <div class="card-title"><span>IDE Chrome & Visual FX</span></div>
+        <div class="control-grid">
+          <div class="field">
+            <label>Tab Aktif</label>
+            <input class="text-input" id="metaTab1" value="memory.ts" />
+          </div>
+          <div class="field">
+            <label>Tab Kedua</label>
+            <input class="text-input" id="metaTab2" value="heart.d.ts" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Breadcrumb Function</label>
+          <input class="text-input" id="metaFn" value="rememberYou" />
+        </div>
+        <div class="control-grid">
+          <div class="field">
+            <label><span>Neon Glow</span><span id="glowVal">100%</span></label>
+            <input type="range" id="glowSlider" min="0.4" max="1.6" step="0.05" value="1" />
+          </div>
+          <div class="field">
+            <label><span>3D Zoom</span><span id="zoomVal">1.58×</span></label>
+            <input type="range" id="zoomSlider" min="1.2" max="1.95" step="0.02" value="1.58" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Lyric Data Editor -->
+      <div class="card">
+        <div class="card-title">
+          <span>Data Lirik & Timing (JSON)</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn" id="downloadJsonBtn" title="Unduh template JSON saat ini" style="padding:3px 8px;font-size:11px;">↓ Export</button>
+            <button class="btn" id="resetDemoBtn" style="padding:3px 8px;font-size:11px;">Reset</button>
+          </div>
+        </div>
+        <input type="file" id="jsonUploadInput" accept=".json,application/json" style="display:none;" />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" id="uploadJsonBtn" style="flex:1;min-width:130px;">↑ Upload JSON</button>
+          <button class="btn btn-primary" id="applyScriptBtn" style="flex:1;min-width:130px;">Terapkan Lirik</button>
+        </div>
+        <textarea class="script-textarea" id="scriptEditor" spellcheck="false" placeholder="Upload file .json atau copy-paste data lirik JSON di sini..."></textarea>
+        <div class="status-toast" id="editorToast"></div>
+      </div>
+
+      <div class="hint-box">
+        <strong>Tips Export Video:</strong> Klik <b>● Rec</b> lalu pilih tab ini di dialog browser (Chrome/Edge otomatis crop ke frame 9:16 + campur audio MP3/WAV). Atau tekan <b>Clean (F)</b> untuk rekam layar penuh via OBS.
+      </div>
+    </aside>
+  </div>
+
+  <footer class="app-footer">
+    &copy;
+    <script>
+      document.write(new Date().getFullYear());
+    </script>
+    - Dibuat dengan niat baik dan secangkir kopi oleh
+    <a href="https://www.instagram.com/cecep.maulana_/" target="_blank" rel="noopener noreferrer" style="color: var(--yellow);">Cecep Maulanaツ</a>
+  </footer>
+  </div>
+
+  <audio id="audioPlayer" crossorigin="anonymous" preload="auto"></audio>
+
+  <script>
+    /* =========================================================================
+       1. DATA LIRIK & TIMING (Edit langsung di sini atau melalui sidebar JSON)
+       =========================================================================
+       Format token type:
+       - keyword   (ungu/magenta neon)
+       - function  (biru neon)
+       - variable  (cyan neon)
+       - string    (kuning/oranye hangat)
+       - emotion   (merah/rose neon — cocok untuk kata emosional / error)
+       - type      (emerald/teal)
+       - number    (pink)
+       - comment   (abu-abu italic)
+       - operator  (indigo terang)
+       - plain     (putih lembut)
+
+       Fitur khusus per baris:
+       - typo: { at: <index karakter di line>, wrong: "<huruf salah>", duration: 0.42 }
+       - error: { tokenText: "<teks>", message: "<pesan error singkat>" } -> squiggly merah + label
+       - intellisense: { at: <index karakter>, duration: 1.05, acceptText: "remember", items: [...] }
+    */
+    const DEFAULT_CONFIG = {
+      meta: {
+        workspace: "midnight-lyrics — VS Code",
+        tab1: "memory.ts",
+        tab2: "heart.d.ts",
+        fnName: "rememberYou"
+      },
+      duration: 34.0,
+      outroStart: 25.5,
+      lines: [
+        {
+          start: 0.4,
+          end: 2.8,
+          tokens: [
+            { t: "comment", v: "// 02:14 AM — masih terjaga memikirkanmu" }
+          ]
+        },
+        {
+          start: 3.1,
+          end: 5.9,
+          tokens: [
+            { t: "keyword", v: "async function " },
+            { t: "function", v: "rememberYou" },
+            { t: "plain", v: "(" },
+            { t: "variable", v: "waktu" },
+            { t: "operator", v: ": " },
+            { t: "type", v: "Malam" },
+            { t: "plain", v: ") {" }
+          ]
+        },
+        {
+          start: 6.3,
+          end: 9.8,
+          // Natural 1-char typo moment ("teng" -> backspace -> "tenang")
+          typo: { at: 29, wrong: "g", pause: 0.28 },
+          tokens: [
+            { t: "plain", v: "  " },
+            { t: "keyword", v: "const " },
+            { t: "variable", v: "hati" },
+            { t: "operator", v: " = " },
+            { t: "string", v: '"pura-pura tenang"' },
+            { t: "plain", v: ";" }
+          ]
+        },
+        {
+          start: 10.3,
+          end: 14.0,
+          // Red squiggly underline + short error label on emotional/pain keyword
+          tokens: [
+            { t: "plain", v: "  " },
+            { t: "keyword", v: "let " },
+            { t: "variable", v: "rasa" },
+            { t: "operator", v: " = " },
+            {
+              t: "emotion",
+              v: '"sakit_yang_tinggal"',
+              error: "TS2322: Cannot heal 'sakit' automatically"
+            },
+            { t: "plain", v: ";" }
+          ]
+        },
+        {
+          start: 14.5,
+          end: 18.6,
+          // IntelliSense autocomplete popup appearing briefly then selecting 1st option
+          intellisense: {
+            at: 14, // right after "  await heart."
+            showDuration: 1.15,
+            acceptText: "remember",
+            items: [
+              { label: "remember", detail: "-> Promise<never>", kind: "fn", danger: true },
+              { label: "forget", detail: "-> void", kind: "fn", danger: false },
+              { label: "letGo", detail: "-> boolean", kind: "fn", danger: false }
+            ]
+          },
+          tokens: [
+            { t: "plain", v: "  " },
+            { t: "keyword", v: "await " },
+            { t: "variable", v: "heart" },
+            { t: "plain", v: "." },
+            { t: "function", v: "remember" },
+            { t: "plain", v: "(" },
+            { t: "string", v: '"namamu"' },
+            { t: "plain", v: ");" }
+          ]
+        },
+        {
+          start: 19.1,
+          end: 22.3,
+          tokens: [
+            { t: "plain", v: "  " },
+            { t: "keyword", v: "if " },
+            { t: "plain", v: "(" },
+            { t: "variable", v: "kamu" },
+            { t: "operator", v: " === " },
+            { t: "emotion", v: "null" },
+            { t: "plain", v: ") " },
+            { t: "keyword", v: "throw new " },
+            { t: "emotion", v: "HeartbreakError", error: "Uncaught: memory leak" },
+            { t: "plain", v: "();" }
+          ]
+        },
+        {
+          start: 22.7,
+          end: 24.7,
+          tokens: [
+            { t: "plain", v: "}" }
+          ]
+        }
+      ],
+      terminal: [
+        { at: 26.3, type: "cmd", text: "$ npx ts-node memory.ts" },
+        { at: 27.3, type: "info", text: "[02:14:01] compiling feelings... done (142ms)" },
+        { at: 28.4, type: "warn", text: "⚠ Warning: 'hati' is declared but never healed." },
+        { at: 29.7, type: "error", text: "✖ HeartbreakError: kamu === null (at memory.ts:6:29)" },
+        { at: 31.1, type: "info", text: "  └─ Promise<never> rejected: masih menyimpan namamu." },
+        { at: 32.4, type: "success", text: "Process exited with code 1 — see you in another branch." }
+      ]
+    };
+
+    /* =========================================================================
+       2. COLOR MAP & STATE
+       ========================================================================= */
+    const TOKEN_COLORS = {
+      keyword: "#d946ef",
+      function: "#38bdf8",
+      variable: "#22d3ee",
+      string: "#fbbf24",
+      emotion: "#ff2e63",
+      type: "#34d399",
+      number: "#f472b6",
+      comment: "#64748b",
+      operator: "#a5b4fc",
+      plain: "#e2e8f0"
+    };
+
+    let config = structuredClone(DEFAULT_CONFIG);
+    let isPlaying = false;
+    let currentTime = 0;
+    let lastFrameTs = null;
+    let hasAudio = false;
+    let audioCtx = null;
+    let audioSourceNode = null;
+    let audioDestNode = null;
+    let prevRenderedCharCount = 0;
+
+    // Spring-Physics 3D Camera State
+    const camera = {
+      x: 180, y: 180, scale: 1.58, rx: 8, ry: -6, rz: -1.3,
+      vx: 0, vy: 0, vscale: 0, vrx: 0, vry: 0, vrz: 0,
+      targetZoom: 1.58
+    };
+
+    // DOM refs
+    const stageViewport = document.getElementById("stageViewport");
+    const stageScaler = document.getElementById("stageScaler");
+    const stage916 = document.getElementById("stage916");
+    const stageAmbient = document.getElementById("stageAmbient");
+    const cameraRig = document.getElementById("cameraRig");
+    const codeSurface = document.getElementById("codeSurface");
+    const intellisensePopup = document.getElementById("intellisensePopup");
+    const terminalPanel = document.getElementById("terminalPanel");
+    const terminalBody = document.getElementById("terminalBody");
+
+    const uiWorkspaceTitle = document.getElementById("uiWorkspaceTitle");
+    const uiTab1 = document.getElementById("uiTab1");
+    const uiTab2 = document.getElementById("uiTab2");
+    const uiCrumbFile = document.getElementById("uiCrumbFile");
+    const uiCrumbFn = document.getElementById("uiCrumbFn");
+    const uiClockBadge = document.getElementById("uiClockBadge");
+
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const recordBtn = document.getElementById("recordBtn");
+    const presentBtn = document.getElementById("presentBtn");
+    const exitPresentBtn = document.getElementById("exitPresentBtn");
+    const timelineSlider = document.getElementById("timelineSlider");
+    const timeCurrentEl = document.getElementById("timeCurrent");
+    const timeTotalEl = document.getElementById("timeTotal");
+    const playbackStateLabel = document.getElementById("playbackStateLabel");
+    const exportFpsSelect = document.getElementById("exportFpsSelect");
+    const exportBitrateSelect = document.getElementById("exportBitrateSelect");
+    const autoMaxRecToggle = document.getElementById("autoMaxRecToggle");
+
+    const audioInput = document.getElementById("audioInput");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const audioFileName = document.getElementById("audioFileName");
+    const audioFileSub = document.getElementById("audioFileSub");
+    const clearAudioBtn = document.getElementById("clearAudioBtn");
+    const keySoundToggle = document.getElementById("keySoundToggle");
+
+    const metaTab1 = document.getElementById("metaTab1");
+    const metaTab2 = document.getElementById("metaTab2");
+    const metaFn = document.getElementById("metaFn");
+    const glowSlider = document.getElementById("glowSlider");
+    const glowVal = document.getElementById("glowVal");
+    const zoomSlider = document.getElementById("zoomSlider");
+    const zoomVal = document.getElementById("zoomVal");
+
+    const scriptEditor = document.getElementById("scriptEditor");
+    const uploadJsonBtn = document.getElementById("uploadJsonBtn");
+    const jsonUploadInput = document.getElementById("jsonUploadInput");
+    const downloadJsonBtn = document.getElementById("downloadJsonBtn");
+    const applyScriptBtn = document.getElementById("applyScriptBtn");
+    const resetDemoBtn = document.getElementById("resetDemoBtn");
+    const editorToast = document.getElementById("editorToast");
+
+    /* =========================================================================
+       3. RESPONSIVE 9:16 SCALING
+       ========================================================================= */
+    function fitStageToViewport() {
+      const rect = stageViewport.getBoundingClientRect();
+      const isPresent = document.body.classList.contains("presentation-mode");
+      const pad = isPresent ? 0 : (window.innerWidth <= 560 ? 14 : 28);
+      const availW = Math.max(120, rect.width - pad);
+      const availH = Math.max(180, rect.height - pad);
+      const scale = Math.min(availW / 1080, availH / 1920);
+      stageScaler.style.width = `${Math.floor(1080 * scale)}px`;
+      stageScaler.style.height = `${Math.floor(1920 * scale)}px`;
+      stage916.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener("resize", fitStageToViewport);
+    window.addEventListener("orientationchange", () => setTimeout(fitStageToViewport, 80));
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(fitStageToViewport).observe(stageViewport);
+    }
+
+    /* =========================================================================
+       4. SUBTLE MECHANICAL KEYBOARD CLICK SYNTH (Web Audio)
+       ========================================================================= */
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playKeyClick(isBackspace = false) {
+      if (!keySoundToggle.checked || !isPlaying) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(isBackspace ? 220 : 420 + Math.random() * 140, now);
+      osc.frequency.exponentialRampToValueAtTime(90, now + 0.025);
+
+      gain.gain.setValueAtTime(0.032, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (audioDestNode) gain.connect(audioDestNode);
+
+      osc.start(now);
+      osc.stop(now + 0.03);
+    }
+
+    /* =========================================================================
+       5. DETERMINISTIC TIMELINE EVALUATOR (Typing, Typo, IntelliSense, Errors)
+       ========================================================================= */
+    function getFullLineText(line) {
+      return line.tokens.map(tok => tok.v).join("");
+    }
+
+    /**
+     * Computes exact visible state of a single line at timestamp `t`.
+     * Supports natural typo+backspace AND IntelliSense pause+auto-accept!
+     */
+    function evaluateLineAtTime(line, t) {
+      const fullText = getFullLineText(line);
+      const totalChars = fullText.length;
+
+      if (t < line.start) {
+        return { started: false, done: false, visibleText: "", activeColor: TOKEN_COLORS.plain, intellisense: null, isBackspace: false };
+      }
+
+      if (t >= line.end) {
+        const lastTok = line.tokens[line.tokens.length - 1];
+        return {
+          started: true,
+          done: true,
+          visibleText: fullText,
+          activeColor: TOKEN_COLORS[lastTok?.t] || TOKEN_COLORS.plain,
+          intellisense: null,
+          isBackspace: false
+        };
+      }
+
+      const span = Math.max(0.1, line.end - line.start);
+      const elapsed = t - line.start;
+
+      // Case A: IntelliSense interaction on this line
+      if (line.intellisense) {
+        const isCfg = line.intellisense;
+        const triggerIdx = Math.min(isCfg.at, totalChars);
+        const acceptLen = (isCfg.acceptText || "").length;
+        const afterAcceptIdx = Math.min(triggerIdx + acceptLen, totalChars);
+        const remainingAfter = totalChars - afterAcceptIdx;
+
+        const popupDur = isCfg.showDuration || 1.1;
+        const typingSpan = Math.max(0.25, span - popupDur);
+        const typedCharsCount = triggerIdx + remainingAfter;
+        const tBeforePopup = typingSpan * (triggerIdx / Math.max(1, typedCharsCount));
+
+        if (elapsed < tBeforePopup) {
+          const p = elapsed / Math.max(0.01, tBeforePopup);
+          const count = Math.floor(p * triggerIdx);
+          const vis = fullText.slice(0, count);
+          return {
+            started: true,
+            done: false,
+            visibleText: vis,
+            activeColor: getTokenColorAtChar(line, Math.max(0, count - 1)),
+            intellisense: null,
+            isBackspace: false
+          };
+        } else if (elapsed < tBeforePopup + popupDur) {
+          const popupProgress = (elapsed - tBeforePopup) / popupDur;
+          const vis = fullText.slice(0, triggerIdx);
+          return {
+            started: true,
+            done: false,
+            visibleText: vis,
+            activeColor: TOKEN_COLORS.function,
+            intellisense: {
+              items: isCfg.items,
+              accepting: popupProgress > 0.72
+            },
+            isBackspace: false
+          };
+        } else {
+          const afterElapsed = elapsed - (tBeforePopup + popupDur);
+          const afterSpan = Math.max(0.05, span - tBeforePopup - popupDur);
+          const p = Math.min(1, afterElapsed / afterSpan);
+          const count = afterAcceptIdx + Math.floor(p * remainingAfter);
+          const vis = fullText.slice(0, count);
+          return {
+            started: true,
+            done: false,
+            visibleText: vis,
+            activeColor: getTokenColorAtChar(line, Math.max(0, count - 1)),
+            intellisense: null,
+            isBackspace: false
+          };
+        }
+      }
+
+      // Case B: Natural Typo + Backspace moment
+      if (line.typo) {
+        const typoIdx = Math.min(line.typo.at, totalChars - 1);
+        const wrongChar = line.typo.wrong || "x";
+        const pauseDur = line.typo.pause || 0.28;
+        const backspaceDur = 0.16;
+        const typoTotalDur = pauseDur + backspaceDur;
+        const typingSpan = Math.max(0.25, span - typoTotalDur);
+
+        const tReachTypo = typingSpan * (typoIdx / Math.max(1, totalChars));
+
+        if (elapsed < tReachTypo) {
+          const count = Math.floor((elapsed / Math.max(0.01, tReachTypo)) * typoIdx);
+          return {
+            started: true,
+            done: false,
+            visibleText: fullText.slice(0, count),
+            activeColor: getTokenColorAtChar(line, Math.max(0, count - 1)),
+            intellisense: null,
+            isBackspace: false
+          };
+        } else if (elapsed < tReachTypo + pauseDur) {
+          // Wrong character appears!
+          return {
+            started: true,
+            done: false,
+            visibleText: fullText.slice(0, typoIdx) + wrongChar,
+            activeColor: TOKEN_COLORS.emotion,
+            intellisense: null,
+            isBackspace: false,
+            isTypoChar: true
+          };
+        } else if (elapsed < tReachTypo + typoTotalDur) {
+          // Backspaced!
+          return {
+            started: true,
+            done: false,
+            visibleText: fullText.slice(0, typoIdx),
+            activeColor: getTokenColorAtChar(line, Math.max(0, typoIdx - 1)),
+            intellisense: null,
+            isBackspace: true
+          };
+        } else {
+          const restElapsed = elapsed - (tReachTypo + typoTotalDur);
+          const restSpan = Math.max(0.05, span - tReachTypo - typoTotalDur);
+          const p = Math.min(1, restElapsed / restSpan);
+          const count = typoIdx + Math.floor(p * (totalChars - typoIdx));
+          return {
+            started: true,
+            done: false,
+            visibleText: fullText.slice(0, count),
+            activeColor: getTokenColorAtChar(line, Math.max(0, count - 1)),
+            intellisense: null,
+            isBackspace: false
+          };
+        }
+      }
+
+      // Case C: Standard smooth typing
+      const p = Math.min(1, elapsed / span);
+      const count = Math.floor(p * totalChars);
+      return {
+        started: true,
+        done: false,
+        visibleText: fullText.slice(0, count),
+        activeColor: getTokenColorAtChar(line, Math.max(0, count - 1)),
+        intellisense: null,
+        isBackspace: false
+      };
+    }
+
+    function getTokenColorAtChar(line, charIndex) {
+      let cursor = 0;
+      for (const tok of line.tokens) {
+        const next = cursor + tok.v.length;
+        if (charIndex < next) {
+          return TOKEN_COLORS[tok.t] || TOKEN_COLORS.plain;
+        }
+        cursor = next;
+      }
+      const last = line.tokens[line.tokens.length - 1];
+      return TOKEN_COLORS[last?.t] || TOKEN_COLORS.plain;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    /**
+     * Renders syntax-highlighted HTML for a partial/complete visibleText of a line.
+     */
+    function renderHighlightedTokens(line, visibleText, isTypoChar = false, includeErrorLabel = true) {
+      let html = "";
+      let remaining = visibleText.length;
+      let errorPillHtml = "";
+
+      for (const tok of line.tokens) {
+        if (remaining <= 0) break;
+        const take = Math.min(remaining, tok.v.length);
+        const slice = visibleText.slice(visibleText.length - remaining, visibleText.length - remaining + take);
+        const tokenComplete = take === tok.v.length;
+
+        const cls = [`tok`, `tok-${tok.t || "plain"}`];
+        if (tok.error && tokenComplete) {
+          cls.push("has-error");
+          if (includeErrorLabel) {
+            errorPillHtml = `<span class="error-inline-pill">✖ ${escapeHtml(tok.error)}</span>`;
+          }
+        }
+
+        html += `<span class="${cls.join(" ")}">${escapeHtml(slice)}</span>`;
+        remaining -= take;
+      }
+
+      // If typo char is at the end beyond matched slice
+      if (isTypoChar && remaining > 0) {
+        const extra = visibleText.slice(visibleText.length - remaining);
+        html += `<span class="tok tok-emotion">${escapeHtml(extra)}</span>`;
+      }
+
+      return { html, errorPillHtml };
+    }
+
+    /* =========================================================================
+       6. SCENE RENDERER + SPRING-PHYSICS 3D CAMERA
+       ========================================================================= */
+    let lastTerminalCount = -1;
+    let lastSurfaceHtml = "";
+    let lastIntellisenseHtml = "";
+    let cachedCursorX = 240;
+    let cachedCursorY = 200;
+    let cachedContentWidth = 960;
+    let cachedContentHeight = 520;
+    let fpsFrameCount = 0;
+    let fpsLastSampleTs = performance.now();
+    let liveFps = 0;
+    let currentStatusText = "READY";
+
+    function updateStatusBadge(label) {
+      if (label) currentStatusText = label;
+      const fpsStr = liveFps > 0 ? `${liveFps} FPS` : "-- FPS";
+      playbackStateLabel.textContent = `${currentStatusText} • ${fpsStr}`;
+    }
+
+    function syncMetadataToDOM() {
+      uiWorkspaceTitle.textContent = config.meta.workspace || "midnight-lyrics — VS Code";
+      uiTab1.textContent = config.meta.tab1 || "memory.ts";
+      uiTab2.textContent = config.meta.tab2 || "heart.d.ts";
+      uiCrumbFile.textContent = config.meta.tab1 || "memory.ts";
+      uiCrumbFn.textContent = config.meta.fnName || "rememberYou";
+
+      metaTab1.value = config.meta.tab1 || "";
+      metaTab2.value = config.meta.tab2 || "";
+      metaFn.value = config.meta.fnName || "";
+
+      timelineSlider.max = config.duration;
+      timeTotalEl.textContent = formatTime(config.duration);
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, sec);
+      const mins = Math.floor(s / 60);
+      const rem = (s % 60).toFixed(1).padStart(4, "0");
+      return `${String(mins).padStart(2, "0")}:${rem}`;
+    }
+
+    function renderScene(t, dt) {
+      const isOutro = t >= config.outroStart;
+      const lines = config.lines || [];
+
+      // Find active line index
+      let activeIndex = -1;
+      const states = lines.map((line, idx) => {
+        const st = evaluateLineAtTime(line, t);
+        if (st.started) activeIndex = idx;
+        return st;
+      });
+
+      // Subtle keystroke click sound when char count changes during playback
+      const totalVisibleChars = states.reduce((acc, s) => acc + s.visibleText.length, 0);
+      if (totalVisibleChars !== prevRenderedCharCount) {
+        if (isPlaying && Math.abs(totalVisibleChars - prevRenderedCharCount) <= 2) {
+          playKeyClick(totalVisibleChars < prevRenderedCharCount);
+        }
+        prevRenderedCharCount = totalVisibleChars;
+      }
+
+      // Dynamic cursor color
+      const activeState = activeIndex >= 0 ? states[activeIndex] : null;
+      const cursorColor = activeState ? activeState.activeColor : TOKEN_COLORS.function;
+      document.documentElement.style.setProperty("--cursor-color", cursorColor);
+
+      // Build code lines DOM
+      let surfaceHtml = "";
+      lines.forEach((line, idx) => {
+        const st = states[idx];
+        const isActive = idx === activeIndex && !isOutro;
+        const distFromActive = activeIndex >= 0 ? activeIndex - idx : 0;
+
+        // Depth of Field: blur & dim lines above the active line; clear during outro!
+        let blurPx = 0;
+        let opacity = 1;
+        if (!st.started) {
+          opacity = 0;
+        } else if (!isOutro && distFromActive > 0) {
+          blurPx = Math.min(4.8, distFromActive * 1.15);
+          opacity = Math.max(0.24, 1 - distFromActive * 0.22);
+        } else if (isOutro) {
+          blurPx = 0;
+          opacity = 0.94;
+        }
+
+        const { html, errorPillHtml } = renderHighlightedTokens(line, st.visibleText, st.isTypoChar, true);
+        const cursorHtml = isActive ? `<span class="typing-cursor" id="activeCursor"></span>` : "";
+
+        // Glossy vertical mirror reflection right under active line
+        let reflectionHtml = "";
+        if (isActive && st.visibleText.length > 0) {
+          const reflTokens = renderHighlightedTokens(line, st.visibleText, st.isTypoChar, false);
+          reflectionHtml = `<div class="glossy-reflection">${reflTokens.html}<span class="typing-cursor"></span></div>`;
+        }
+
+        surfaceHtml += `
+          <div class="code-line-wrap ${isActive ? "is-active" : ""}" style="filter: blur(${blurPx.toFixed(2)}px); opacity: ${opacity.toFixed(2)};">
+            <span class="line-gutter">${idx + 1}</span>
+            <span class="line-content">${html}${cursorHtml}${errorPillHtml}</span>
+            ${reflectionHtml}
+          </div>
+        `;
+      });
+
+      // Only mutate DOM & measure layout when visible code actually changes (zero-jank 120fps!)
+      if (surfaceHtml !== lastSurfaceHtml) {
+        lastSurfaceHtml = surfaceHtml;
+        codeSurface.innerHTML = surfaceHtml;
+
+        const activeCursorEl = document.getElementById("activeCursor");
+        if (activeCursorEl) {
+          cachedCursorX = 44 + activeCursorEl.parentElement.offsetLeft + activeCursorEl.offsetLeft;
+          cachedCursorY = 110 + activeCursorEl.parentElement.parentElement.offsetTop;
+        } else if (activeIndex >= 0) {
+          cachedCursorX = 320;
+          cachedCursorY = 120 + activeIndex * 82;
+        } else {
+          cachedCursorX = 240;
+          cachedCursorY = 200;
+        }
+
+        cachedContentWidth = Math.max(920, codeSurface.scrollWidth + 110);
+        cachedContentHeight = Math.max(420, codeSurface.scrollHeight);
+      }
+
+      const cursorLocalX = cachedCursorX;
+      const cursorLocalY = cachedCursorY;
+
+      // Position & show IntelliSense popup if active
+      if (activeState && activeState.intellisense && !isOutro) {
+        const isData = activeState.intellisense;
+        const isHtml = isData.items.map((item, i) => `
+          <div class="is-item ${i === 0 ? "selected" : ""} ${item.danger ? "danger" : ""}">
+            <div class="is-item-left">
+              <span class="is-icon">${escapeHtml(item.kind || "fn")}</span>
+              <span class="is-label">${escapeHtml(item.label)}</span>
+            </div>
+            <span class="is-detail">${escapeHtml(item.detail || "")}</span>
+          </div>
+        `).join("");
+        if (isHtml !== lastIntellisenseHtml) {
+          lastIntellisenseHtml = isHtml;
+          intellisensePopup.innerHTML = isHtml;
+        }
+        intellisensePopup.style.left = `${Math.max(96, cursorLocalX - 20)}px`;
+        intellisensePopup.style.top = `${cursorLocalY + 62}px`;
+        intellisensePopup.classList.add("visible");
+        intellisensePopup.classList.toggle("accepting", !!isData.accepting);
+      } else {
+        intellisensePopup.classList.remove("visible", "accepting");
+      }
+
+      // Measure actual max content width so long lines never clip on the right
+      const measuredContentWidth = cachedContentWidth;
+
+      // Update ambient aura spotlight
+      const auraPctX = Math.max(15, Math.min(85, (cursorLocalX / measuredContentWidth) * 100));
+      const auraPctY = Math.max(20, Math.min(72, (cursorLocalY / 1450) * 100));
+      stageAmbient.style.setProperty("--aura-x", `${auraPctX.toFixed(1)}%`);
+      stageAmbient.style.setProperty("--aura-y", `${auraPctY.toFixed(1)}%`);
+
+      // Compute 3D Spring Camera Targets
+      let targetX, targetY, targetScale, targetRx, targetRy, targetRz;
+      if (isOutro) {
+        // Smooth cinematic zoom-out auto-fitted to full line width + terminal
+        targetScale = Math.min(0.94, Math.max(0.45, 980 / measuredContentWidth));
+        targetX = measuredContentWidth * 0.5;
+        targetY = Math.max(360, (cachedContentHeight * 0.5) + 110);
+        targetRx = 2.0;
+        targetRy = 0;
+        targetRz = 0;
+      } else {
+        targetScale = camera.targetZoom;
+        // Track cursor smoothly without any right-edge clamp, keeping comfortable breathing room on the right
+        targetX = Math.max(300, cursorLocalX - 40);
+        targetY = Math.max(170, cursorLocalY + 30);
+        // Subtle 3D tilt reacting gently to cursor horizontal sweep (clamped so it never over-rotates)
+        const normX = Math.max(-1, Math.min(1, (cursorLocalX - 450) / 550));
+        targetRx = 8.0;
+        targetRy = -4.2 + normX * 3.6;
+        targetRz = -1.2 + normX * 0.35;
+      }
+
+      // Spring physics integration (critically damped smooth tracking, supports up to 120–240fps)
+      const safeDt = Math.min(0.05, Math.max(0.002, dt));
+      const stiffness = isOutro ? 26 : 42;
+      const damping = isOutro ? 9.5 : 11.5;
+
+      function stepSpring(posKey, velKey, target) {
+        const force = (target - camera[posKey]) * stiffness;
+        const damp = camera[velKey] * damping;
+        camera[velKey] += (force - damp) * safeDt;
+        camera[posKey] += camera[velKey] * safeDt;
+      }
+
+      stepSpring("x", "vx", targetX);
+      stepSpring("y", "vy", targetY);
+      stepSpring("scale", "vscale", targetScale);
+      stepSpring("rx", "vrx", targetRx);
+      stepSpring("ry", "vry", targetRy);
+      stepSpring("rz", "vrz", targetRz);
+
+      // Center camera on (camera.x, camera.y) inside the 1080x1650 editor viewport
+      const viewCenterX = 540;
+      const viewCenterY = isOutro ? 470 : 640;
+      const tx = viewCenterX - camera.x * camera.scale;
+      const ty = viewCenterY - camera.y * camera.scale;
+
+      cameraRig.style.transform =
+        `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0px) ` +
+        `rotateX(${camera.rx.toFixed(2)}deg) ` +
+        `rotateY(${camera.ry.toFixed(2)}deg) ` +
+        `rotateZ(${camera.rz.toFixed(2)}deg) ` +
+        `scale(${camera.scale.toFixed(4)})`;
+
+      // Terminal Panel Outro
+      terminalPanel.classList.toggle("open", isOutro);
+      const visibleTermLines = (config.terminal || []).filter(item => t >= item.at);
+      if (visibleTermLines.length !== lastTerminalCount) {
+        lastTerminalCount = visibleTermLines.length;
+        terminalBody.innerHTML = visibleTermLines.map(item =>
+          `<div class="term-line term-${item.type || "info"}">${escapeHtml(item.text)}</div>`
+        ).join("");
+      }
+
+      // Update clocks & slider
+      const formatted = formatTime(t);
+      uiClockBadge.textContent = formatted;
+      timeCurrentEl.textContent = formatted;
+      if (document.activeElement !== timelineSlider) {
+        timelineSlider.value = t;
+      }
+    }
+
+    /* =========================================================================
+       7. ANIMATION LOOP & PLAYBACK CONTROLS
+       ========================================================================= */
+    function tick(now) {
+      if (lastFrameTs === null) lastFrameTs = now;
+      const dt = (now - lastFrameTs) / 1000;
+      lastFrameTs = now;
+
+      // Real-time FPS telemetry (updates twice per second)
+      fpsFrameCount++;
+      if (now - fpsLastSampleTs >= 500) {
+        liveFps = Math.round((fpsFrameCount * 1000) / (now - fpsLastSampleTs));
+        fpsFrameCount = 0;
+        fpsLastSampleTs = now;
+        updateStatusBadge();
+      }
+
+      if (isPlaying) {
+        if (hasAudio && !audioPlayer.paused) {
+          currentTime = audioPlayer.currentTime;
+        } else {
+          currentTime += dt;
+        }
+
+        if (currentTime >= config.duration) {
+          currentTime = config.duration;
+          pausePlayback();
+          if (mediaRecorder && mediaRecorder.state === "recording") {
+            setTimeout(stopRecording, 600);
+          }
+        }
+      }
+
+      renderScene(currentTime, dt);
+      requestAnimationFrame(tick);
+    }
+
+    function startPlayback() {
+      ensureAudioContext();
+      if (currentTime >= config.duration - 0.05) {
+        currentTime = 0;
+        lastTerminalCount = -1;
+      }
+      isPlaying = true;
+      playPauseBtn.textContent = "❚❚ Pause";
+      updateStatusBadge(mediaRecorder && mediaRecorder.state === "recording" ? "REC HD" : "PLAYING");
+      if (hasAudio) {
+        audioPlayer.currentTime = currentTime;
+        audioPlayer.play().catch(() => {});
+      }
+    }
+
+    function pausePlayback() {
+      isPlaying = false;
+      playPauseBtn.textContent = "▶ Play";
+      updateStatusBadge(currentTime >= config.duration ? "FINISHED" : "PAUSED");
+      if (hasAudio && !audioPlayer.paused) {
+        audioPlayer.pause();
+      }
+    }
+
+    playPauseBtn.addEventListener("click", () => {
+      if (isPlaying) pausePlayback();
+      else startPlayback();
+    });
+
+    restartBtn.addEventListener("click", () => {
+      currentTime = 0;
+      lastTerminalCount = -1;
+      if (hasAudio) audioPlayer.currentTime = 0;
+      startPlayback();
+    });
+
+    timelineSlider.addEventListener("input", () => {
+      currentTime = parseFloat(timelineSlider.value) || 0;
+      lastTerminalCount = -1;
+      if (hasAudio) audioPlayer.currentTime = currentTime;
+      renderScene(currentTime, 0.016);
+    });
+
+    /* =========================================================================
+       8. AUDIO UPLOAD & WEB AUDIO ROUTING
+       ========================================================================= */
+    audioInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const url = URL.createObjectURL(file);
+      audioPlayer.src = url;
+      hasAudio = true;
+      audioFileName.textContent = file.name;
+      audioFileSub.textContent = "Audio siap — disinkronkan otomatis saat Play";
+      clearAudioBtn.style.display = "inline-flex";
+
+      audioPlayer.onloadedmetadata = () => {
+        if (audioPlayer.duration && isFinite(audioPlayer.duration)) {
+          audioFileSub.textContent = `Durasi audio: ${formatTime(audioPlayer.duration)}`;
+        }
+      };
+
+      // Route audio through Web Audio so it can be mixed into WebM recordings
+      ensureAudioContext();
+      if (audioCtx && !audioSourceNode) {
+        audioSourceNode = audioCtx.createMediaElementSource(audioPlayer);
+        audioDestNode = audioCtx.createMediaStreamDestination();
+        audioSourceNode.connect(audioCtx.destination);
+        audioSourceNode.connect(audioDestNode);
+      }
+    });
+
+    clearAudioBtn.addEventListener("click", () => {
+      audioPlayer.pause();
+      audioPlayer.removeAttribute("src");
+      audioPlayer.load();
+      hasAudio = false;
+      audioInput.value = "";
+      audioFileName.textContent = "Pilih file MP3 / WAV untuk sinkronisasi...";
+      audioFileSub.textContent = "Opsional — tanpa audio menggunakan timer internal";
+      clearAudioBtn.style.display = "none";
+    });
+
+    /* =========================================================================
+       9. VIDEO RECORDING / EXPORT (HD 9:16 up to 120 FPS + Audio Mixing)
+       ========================================================================= */
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let activeCaptureStream = null;
+    let wasPresentBeforeRec = false;
+
+    function pickBestVideoMimeType() {
+      const candidates = [
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=av01,opus",
+        "video/webm;codecs=h264,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm"
+      ];
+      return candidates.find(type => MediaRecorder.isTypeSupported(type)) || "video/webm";
+    }
+
+    async function startRecording() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        alert("Browser tidak mendukung perekaman tab (gunakan Chrome/Edge terbaru atau OBS dengan mode Clean).");
+        return;
+      }
+
+      const targetFps = parseInt(exportFpsSelect.value, 10) || 120;
+      const targetBitrate = parseInt(exportBitrateSelect.value, 10) || 48_000_000;
+      const shouldAutoMax = !!autoMaxRecToggle.checked;
+
+      try {
+        ensureAudioContext();
+
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            width: { ideal: 1080 },
+            height: { ideal: 1920 },
+            frameRate: { ideal: targetFps, max: targetFps },
+            displaySurface: "browser"
+          },
+          audio: false,
+          preferCurrentTab: true
+        });
+
+        activeCaptureStream = stream;
+        const [videoTrack] = stream.getVideoTracks();
+
+        // Auto-maximize stage to full viewport height so Region Capture records at maximum HD pixel density
+        wasPresentBeforeRec = document.body.classList.contains("presentation-mode");
+        if (shouldAutoMax && !wasPresentBeforeRec) {
+          togglePresentation(true);
+          await new Promise(r => setTimeout(r, 140));
+          fitStageToViewport();
+        }
+
+        // Request target high FPS (up to 120fps on 120Hz+ monitors)
+        if (typeof videoTrack.applyConstraints === "function") {
+          try {
+            await videoTrack.applyConstraints({
+              frameRate: { ideal: targetFps, max: targetFps }
+            });
+          } catch (_) {}
+        }
+
+        // Auto-crop strictly to the 9:16 stage element when Region Capture is supported (Chrome/Edge)
+        if (window.CropTarget && typeof CropTarget.fromElement === "function" && typeof videoTrack.cropTo === "function") {
+          try {
+            const cropTarget = await CropTarget.fromElement(stageScaler);
+            await videoTrack.cropTo(cropTarget);
+          } catch (cropErr) {
+            console.warn("Region crop skipped:", cropErr);
+          }
+        }
+
+        // Combine video track + Web Audio destination track (uploaded MP3/WAV + clicks)
+        const combinedTracks = [videoTrack];
+        if (audioDestNode) {
+          audioDestNode.stream.getAudioTracks().forEach(t => combinedTracks.push(t));
+        }
+        const combinedStream = new MediaStream(combinedTracks);
+
+        const mimeType = pickBestVideoMimeType();
+
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(combinedStream, {
+          mimeType,
+          videoBitsPerSecond: targetBitrate,
+          audioBitsPerSecond: 320_000
+        });
+
+        mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `coding-lyric-9x16-${targetFps}fps-HD-${Date.now()}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+          if (activeCaptureStream) {
+            activeCaptureStream.getTracks().forEach(t => t.stop());
+            activeCaptureStream = null;
+          }
+          if (shouldAutoMax && !wasPresentBeforeRec) {
+            togglePresentation(false);
+          }
+          recordBtn.classList.remove("recording");
+          recordBtn.textContent = "● Rec HD";
+          updateStatusBadge("EXPORTED");
+        };
+
+        videoTrack.addEventListener("ended", () => {
+          if (mediaRecorder && mediaRecorder.state === "recording") stopRecording();
+        });
+
+        mediaRecorder.start(1000);
+        recordBtn.classList.add("recording");
+        recordBtn.textContent = "■ Stop";
+        updateStatusBadge(`REC ${targetFps}FPS`);
+
+        // Automatically restart animation from 00:00 for a clean recording
+        currentTime = 0;
+        lastTerminalCount = -1;
+        lastSurfaceHtml = "";
+        if (hasAudio) audioPlayer.currentTime = 0;
+        startPlayback();
+      } catch (err) {
+        if (shouldAutoMax && !wasPresentBeforeRec) {
+          togglePresentation(false);
+        }
+        console.warn("Recording cancelled:", err);
+      }
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+      }
+      pausePlayback();
+    }
+
+    recordBtn.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state === "recording") stopRecording();
+      else startRecording();
+    });
+
+    /* =========================================================================
+       10. LIVE METADATA, FX SLIDERS, JSON EDITOR & SHORTCUTS
+       ========================================================================= */
+    metaTab1.addEventListener("input", () => {
+      config.meta.tab1 = metaTab1.value;
+      syncMetadataToDOM();
+    });
+    metaTab2.addEventListener("input", () => {
+      config.meta.tab2 = metaTab2.value;
+      syncMetadataToDOM();
+    });
+    metaFn.addEventListener("input", () => {
+      config.meta.fnName = metaFn.value;
+      syncMetadataToDOM();
+    });
+
+    glowSlider.addEventListener("input", () => {
+      const v = parseFloat(glowSlider.value);
+      document.documentElement.style.setProperty("--glow-strength", v);
+      glowVal.textContent = `${Math.round(v * 100)}%`;
+    });
+
+    zoomSlider.addEventListener("input", () => {
+      const v = parseFloat(zoomSlider.value);
+      camera.targetZoom = v;
+      zoomVal.textContent = `${v.toFixed(2)}×`;
+    });
+
+    function loadConfigIntoEditor() {
+      scriptEditor.value = JSON.stringify(config, null, 2);
+    }
+
+    function applyJsonConfig(rawText, successMsg = "✓ Lirik & timing berhasil diterapkan!") {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (!Array.isArray(parsed.lines)) throw new Error("Field 'lines' harus berupa array.");
+        config = {
+          meta: { ...DEFAULT_CONFIG.meta, ...(parsed.meta || {}) },
+          duration: typeof parsed.duration === "number" ? parsed.duration : DEFAULT_CONFIG.duration,
+          outroStart: typeof parsed.outroStart === "number" ? parsed.outroStart : DEFAULT_CONFIG.outroStart,
+          lines: parsed.lines,
+          terminal: Array.isArray(parsed.terminal) ? parsed.terminal : []
+        };
+        currentTime = 0;
+        lastTerminalCount = -1;
+        syncMetadataToDOM();
+        loadConfigIntoEditor();
+        renderScene(0, 0.016);
+        editorToast.className = "status-toast";
+        editorToast.textContent = successMsg;
+      } catch (err) {
+        editorToast.className = "status-toast error";
+        editorToast.textContent = `✖ JSON Error: ${err.message}`;
+      }
+    }
+
+    applyScriptBtn.addEventListener("click", () => {
+      applyJsonConfig(scriptEditor.value);
+    });
+
+    uploadJsonBtn.addEventListener("click", () => {
+      jsonUploadInput.click();
+    });
+
+    jsonUploadInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "");
+        scriptEditor.value = text;
+        applyJsonConfig(text, `✓ File "${file.name}" berhasil dimuat & diterapkan!`);
+        jsonUploadInput.value = "";
+      };
+      reader.onerror = () => {
+        editorToast.className = "status-toast error";
+        editorToast.textContent = "✖ Gagal membaca file JSON.";
+        jsonUploadInput.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    downloadJsonBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(config.meta.tab1 || "lyrics").replace(/\.[^.]+$/, "")}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      editorToast.className = "status-toast";
+      editorToast.textContent = "✓ Template JSON berhasil diunduh.";
+    });
+
+    resetDemoBtn.addEventListener("click", () => {
+      config = structuredClone(DEFAULT_CONFIG);
+      currentTime = 0;
+      lastTerminalCount = -1;
+      syncMetadataToDOM();
+      loadConfigIntoEditor();
+      renderScene(0, 0.016);
+      editorToast.className = "status-toast";
+      editorToast.textContent = "✓ Demo default dipulihkan.";
+    });
+
+    function togglePresentation(force) {
+      const next = typeof force === "boolean" ? force : !document.body.classList.contains("presentation-mode");
+      document.body.classList.toggle("presentation-mode", next);
+      setTimeout(fitStageToViewport, 20);
+    }
+
+    presentBtn.addEventListener("click", () => togglePresentation(true));
+    exitPresentBtn.addEventListener("click", () => togglePresentation(false));
+
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (isPlaying) pausePlayback();
+        else startPlayback();
+      } else if (e.key === "f" || e.key === "F") {
+        togglePresentation();
+      } else if (e.key === "Escape" && document.body.classList.contains("presentation-mode")) {
+        togglePresentation(false);
+      }
+    });
+
+    /* =========================================================================
+       11. BOOTSTRAP
+       ========================================================================= */
+    syncMetadataToDOM();
+    loadConfigIntoEditor();
+    fitStageToViewport();
+    renderScene(0, 0.016);
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
